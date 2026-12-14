@@ -1,7 +1,7 @@
 /* Directiva Joven — app para la directiva de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 3;
+const APPV = 4;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -22,6 +22,8 @@ const colorOf = s => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0),
 const ini = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 
 /* ---------- Datos ---------- */
+const LS = {get:k => { try{ return localStorage.getItem(k); }catch(e){ return null; } }, set:(k, v) => { try{ localStorage.setItem(k, v); }catch(e){} }, del:k => { try{ localStorage.removeItem(k); }catch(e){} }};
+const ART = !!(window.claude && typeof window.claude.use === 'function'); // abierta como artefacto de Claude
 const KEY = 'dj.datos';
 const DEF = () => ({
   cfg:{grupo:'Jóvenes', iglesia:'', moneda:'$', faltas:3,
@@ -31,8 +33,8 @@ const DEF = () => ({
   jovenes:{}, reuniones:{}, eventos:{}, caja:{}, actas:{}, tareas:{}, directiva:{}
 });
 let D;
-try{ D = Object.assign(DEF(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); D.cfg = Object.assign(DEF().cfg, D.cfg); }catch(e){ D = DEF(); }
-const saveLocal = () => { try{ localStorage.setItem(KEY, JSON.stringify(D)); }catch(e){ toast('No se pudo guardar: memoria llena'); } };
+try{ D = Object.assign(DEF(), JSON.parse(LS.get(KEY) || 'null') || {}); D.cfg = Object.assign(DEF().cfg, D.cfg); }catch(e){ D = DEF(); }
+const saveLocal = () => { try{ localStorage.setItem(KEY, JSON.stringify(D)); }catch(e){ if(!ART) toast('No se pudo guardar: memoria llena'); } };
 const save = () => { saveLocal(); if(typeof syncLater === 'function') syncLater(); };
 const vals = o => Object.entries(o).map(([id, x]) => ({id, ...x}));
 const J = () => vals(D.jovenes).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -161,8 +163,8 @@ VIEWS.inicio = V => {
     <div class="card"><p><b>Directiva Joven</b> te ayuda a llevar todo el trabajo de la directiva de jóvenes en un solo lugar:</p>
     <ul><li>Lista de jóvenes con cumpleaños, bautismo y ministerios.</li><li>Asistencia de cada culto en segundos, y aviso de quién se está alejando.</li><li>Agenda y <b>rol de servicio automático</b> listo para WhatsApp.</li><li>Tesorería con saldo y reporte.</li><li>Actas, acuerdos y tareas de la directiva.</li><li>Informe mensual para el pastor con un toque.</li></ul>
     <p class="small mute">Los datos se guardan solo en este celular. Puedes hacer respaldos desde Ajustes.</p></div>
-    <div class="row"><button class="pri" id="cfgGo">${ic('gear')} Configurar mi grupo</button>${syncInfo() ? '' : '<button id="demo">Probar con datos de ejemplo</button>'}<button id="unir">Unirme a la directiva en línea</button></div>`;
-    $('#cfgGo').onclick = editCfg; if($('#demo')) $('#demo').onclick = demo; $('#unir').onclick = () => { go('ajustes'); }; return;
+    <div class="row"><button class="pri" id="cfgGo">${ic('gear')} Configurar mi grupo</button><button id="demo">Probar con datos de ejemplo</button>${ART ? '' : '<button id="unir">Unirme a la directiva en línea</button>'}</div>`;
+    $('#cfgGo').onclick = editCfg; if($('#demo')) $('#demo').onclick = demo; if($('#unir')) $('#unir').onclick = () => { go('ajustes'); }; return;
   }
   const mesIni = hoy().slice(0, 8) + '01', rm = vals(D.reuniones).filter(r => r.fecha >= mesIni);
   const prom = rm.length ? Math.round(rm.reduce((s, r) => s + (r.presentes || []).length + (+r.visitas || 0), 0) / rm.length) : 0;
@@ -424,7 +426,7 @@ VIEWS.mas = V => {
     ['directiva','users','Directiva y actas', 'Cargos, reuniones y acuerdos'],
     ['tareas','tasks','Tareas', `${tareasPend().length} pendientes`],
     ['informe','chart','Informe mensual', 'Para el pastor, listo para enviar'],
-    ['ajustes','gear','Ajustes, compartir y respaldo', syncInfo() ? 'Conectado al grupo «' + syncInfo().gid + '»' : 'Comparte los datos entre los celulares de la directiva']
+    ['ajustes','gear','Ajustes, compartir y respaldo', SY.aready ? 'Datos compartidos en línea' : syncInfo() ? 'Conectado al grupo «' + syncInfo().gid + '»' : 'Comparte los datos entre los celulares de la directiva']
   ].map(([h, i, t, s]) => `<a class="item" href="#${h}" style="text-decoration:none">${ic(i)}<div class="tx"><b>${t}</b><span>${s}</span></div></a>`).join('')}</div>
   <p class="small mute" style="text-align:center">Directiva Joven · v${APPV}<br>Tus datos se guardan solo en este dispositivo.</p>`;
 };
@@ -622,6 +624,7 @@ function verActa(id){
   });
 }
 function imprimir(t, txt){
+  if(ART){ compartir(t, txt); return; }
   const w = window.open('', '_blank'); if(!w){ toast('Permite las ventanas emergentes para imprimir'); return; }
   w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(t)}</title><body style="font:15px/1.6 system-ui;max-width:700px;margin:40px auto;padding:0 20px;white-space:pre-wrap">${esc(txt).replace(/\*([^*\n]+)\*/g, '<b>$1</b>')}<script>onload=()=>print()<\/script>`);
   w.document.close();
@@ -733,8 +736,8 @@ VIEWS.ajustes = V => {
   <h2 id="compartir">Compartir entre celulares</h2>
   ${vistaSync()}
   <h2>Respaldo</h2>
-  <div class="card"><p class="small" style="margin-top:0">${syncInfo() ? 'Tus datos están en línea y en este celular' : 'Tus datos viven solo en este dispositivo'} (${Math.ceil(n / 1024)} KB). Descarga un respaldo cada semana y guárdalo en Drive o envíatelo por WhatsApp. Con el mismo archivo puedes pasar todo al celular de otro miembro de la directiva.</p>
-  <p class="small mute">Último respaldo: ${localStorage.getItem('dj.bk') ? fFecha(localStorage.getItem('dj.bk')) : 'nunca'}</p>
+  <div class="card"><p class="small" style="margin-top:0">${enLinea() ? 'Tus datos están en línea y en este celular' : 'Tus datos viven solo en este dispositivo'} (${Math.ceil(n / 1024)} KB). Descarga un respaldo cada semana y guárdalo en Drive o envíatelo por WhatsApp. Con el mismo archivo puedes pasar todo al celular de otro miembro de la directiva.</p>
+  <p class="small mute">Último respaldo: ${LS.get('dj.bk') ? fFecha(LS.get('dj.bk')) : 'nunca'}</p>
   <div class="row"><button class="pri" id="ex">Descargar respaldo</button><label class="btn">Restaurar respaldo<input type="file" id="im" accept=".json,application/json" hidden></label></div></div>
   <h2>Zona de peligro</h2>
   <div class="card"><button class="bad" id="rs">Borrar todos los datos</button></div>`;
@@ -742,16 +745,17 @@ VIEWS.ajustes = V => {
   $('#ex').onclick = async () => {
     const name = `directiva-joven-${hoy()}.json`, blob = new Blob([JSON.stringify({app:'directiva-joven', v:1, fecha:hoy(), datos:D}, null, 1)], {type:'application/json'});
     const file = new File([blob], name, {type:'application/json'});
-    if(navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file], title:'Respaldo Directiva Joven'}); localStorage.setItem('dj.bk', hoy()); render(); return; }catch(e){ if(e.name === 'AbortError') return; } }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); localStorage.setItem('dj.bk', hoy()); setTimeout(render, 300);
+    if(ART){ try{ const dl = await window.claude.use('downloads'); if(dl){ await dl.save({filename:name, data:blob}); LS.set('dj.bk', hoy()); render(); return; } }catch(e){ if(e && e.code === 'declined') return; } toast('Aquí no se pudo descargar el respaldo.'); return; }
+    if(navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file], title:'Respaldo Directiva Joven'}); LS.set('dj.bk', hoy()); render(); return; }catch(e){ if(e.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); LS.set('dj.bk', hoy()); setTimeout(render, 300);
   };
   $('#im').onchange = async e => {
     const f = e.target.files[0]; if(!f) return;
     try{ const o = JSON.parse(await f.text()), d = o.datos || o; if(!d.cfg || !d.jovenes) throw 0;
-      confirmar(syncInfo() ? '¿Reemplazar los datos de TODA la directiva con este respaldo?' : '¿Reemplazar los datos actuales con el respaldo?', () => { D = Object.assign(DEF(), d); D.cfg = Object.assign(DEF().cfg, d.cfg); save(); toast('Respaldo restaurado'); go('inicio'); }, 'Restaurar');
+      confirmar(enLinea() ? '¿Reemplazar los datos de TODA la directiva con este respaldo?' : '¿Reemplazar los datos actuales con el respaldo?', () => { D = Object.assign(DEF(), d); D.cfg = Object.assign(DEF().cfg, d.cfg); save(); toast('Respaldo restaurado'); go('inicio'); }, 'Restaurar');
     }catch(err){ toast('El archivo no es un respaldo válido'); }
   };
-  $('#rs').onclick = () => confirmar(syncInfo() ? '¿Borrar todos los datos de la directiva? Se borrarán en todos los celulares conectados.' : '¿Borrar todos los datos de este dispositivo?', () => { D = DEF(); save(); go('inicio'); });
+  $('#rs').onclick = () => confirmar(enLinea() ? '¿Borrar todos los datos de la directiva? Se borrarán en todos los celulares conectados.' : '¿Borrar todos los datos de este dispositivo?', () => { D = DEF(); save(); go('inicio'); });
 };
 
 /* Datos de ejemplo */
@@ -786,20 +790,21 @@ function demo(){
   const ac = uid(); D.actas[ac] = {fecha:hoy(), titulo:'Reunión de directiva', asist:[ids[0], ids[1], ids[3], ids[5]], temas:'Planeación de la vigilia\nVisitas a jóvenes alejados', acuerdos:'Comprar refrigerio para la vigilia\nVisitar a Sara Medina esta semana'};
   D.tareas[uid()] = {txt:'Comprar refrigerio para la vigilia', resp:ids[5], fecha:iso(n2), hecho:false, acta:ac};
   D.tareas[uid()] = {txt:'Visitar a Sara Medina esta semana', resp:ids[0], fecha:iso(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 3)), hecho:false, acta:ac};
-  save(); toast('Datos de ejemplo cargados. Puedes borrarlos en Ajustes.'); render();
+  save(); toast(enLinea() ? 'Datos de ejemplo cargados (se ven en todos los celulares). Puedes borrarlos en Ajustes.' : 'Datos de ejemplo cargados. Puedes borrarlos en Ajustes.'); render();
 }
 
 /* ---------- Sincronización entre celulares (Firebase) ----------
    Cada grupo es una cuenta (código@directiva-joven.app) con contraseña compartida por la directiva.
    Datos en grupos/{código}/d/{clave}: un documento por registro. Gana el último cambio. */
 const FB_CONFIG = null; // ← pegar aquí la configuración web del proyecto de Firebase
-const EMU = localStorage.getItem('dj.emu') === '1';
+const EMU = LS.get('dj.emu') === '1';
 const FBC = EMU ? {apiKey:'demo-key', authDomain:'localhost', projectId:'demo-dj', appId:'demo'} : FB_CONFIG;
 const DOMINIO = '@directiva-joven.app';
 const COLS = ['jovenes','reuniones','eventos','caja','actas','tareas'], SING = ['cfg','directiva','promesas'];
-const SY = {fb:null, auth:null, db:null, gid:null, unsub:null, estado:'off', snap:{}, t:null, pend:false};
-try{ SY.snap = JSON.parse(localStorage.getItem('dj.snap') || '{}'); }catch(e){}
-const syncInfo = () => { try{ return JSON.parse(localStorage.getItem('dj.sync') || 'null'); }catch(e){ return null; } };
+const SY = {fb:null, auth:null, db:null, gid:null, unsub:null, estado:'off', snap:{}, t:null, pend:false, adb:null, aready:false, q:{}, ro:false};
+const enLinea = () => SY.aready || !!syncInfo();
+try{ SY.snap = JSON.parse(LS.get('dj.snap') || '{}'); }catch(e){}
+const syncInfo = () => { try{ return JSON.parse(LS.get('dj.sync') || 'null'); }catch(e){ return null; } };
 const limpio = x => JSON.parse(JSON.stringify(x ?? null));
 function mapa(){
   const m = {};
@@ -814,14 +819,28 @@ function aplicar(k, x){
   D[c] = D[c] || {}; if(x == null) delete D[c][id]; else D[c][id] = x;
 }
 const guardaSnap = () => { try{ localStorage.setItem('dj.snap', JSON.stringify(SY.snap)); }catch(e){} };
-function syncLater(){ if(!SY.gid) return; clearTimeout(SY.t); SY.t = setTimeout(syncPush, 350); }
+function syncLater(){ if(!SY.gid && !SY.aready) return; clearTimeout(SY.t); SY.t = setTimeout(syncPush, 350); }
+function artWrite(k, v){
+  const r = SY.adb.doc('d/' + k), por = LS.get('dj.yo') || '';
+  SY.q[k] = (SY.q[k] || Promise.resolve()).then(() => v == null ? r.delete() : r.set({x:JSON.parse(v), _por:por}))
+    .catch(e => { console.warn(e); estadoSync('error'); if(e && e.code === 'invalid_argument' && !SY.ro){ SY.ro = true; toast('Solo puedes ver los datos: pide acceso de Colaborador para editar.'); } });
+}
 async function syncPush(){
+  if(SY.adb){
+    if(!SY.aready) return;
+    const m = mapa(), ch = [];
+    for(const k in m) if(SY.snap[k] !== m[k]) ch.push([k, m[k]]);
+    for(const k in SY.snap) if(!(k in m)) ch.push([k, null]);
+    ch.forEach(([k, v]) => { artWrite(k, v); if(v == null) delete SY.snap[k]; else SY.snap[k] = v; });
+    if(ch.length) guardaSnap();
+    return;
+  }
   if(!SY.db || !SY.gid) return;
   const m = mapa(), ch = [];
   for(const k in m) if(SY.snap[k] !== m[k]) ch.push([k, m[k]]);
   for(const k in SY.snap) if(!(k in m)) ch.push([k, null]);
   if(!ch.length) return;
-  const {writeBatch, doc, serverTimestamp} = SY.fb, por = localStorage.getItem('dj.yo') || '';
+  const {writeBatch, doc, serverTimestamp} = SY.fb, por = LS.get('dj.yo') || '';
   for(let i = 0; i < ch.length; i += 400){
     const b = writeBatch(SY.db);
     ch.slice(i, i + 400).forEach(([k, v]) => { const r = doc(SY.db, 'grupos', SY.gid, 'd', k); if(v == null) b.delete(r); else b.set(r, {x:JSON.parse(v), _t:serverTimestamp(), _por:por}); });
@@ -857,7 +876,38 @@ function escuchar(){
     if(cambio){ guardaSnap(); saveLocal(); if($('.sheet') || document.activeElement?.matches('input,textarea,select')) SY.pend = true; else render(); }
   }, e => { console.warn(e); estadoSync(e.code === 'permission-denied' ? 'login' : 'error'); });
 }
+async function iniciarArtefacto(){
+  let db = null; try{ db = await window.claude.use('db'); }catch(e){}
+  if(!db) return;
+  SY.adb = db; estadoSync('offline');
+  const refresca = () => { if($('.sheet') || document.activeElement?.matches('input,textarea,select')) SY.pend = true; else render(); };
+  db.collection('d').onSnapshot(qs => {
+    if(!SY.aready){
+      if(qs.metadata.fromCache) return; // esperar la respuesta del servidor antes de escribir nada
+      const srv = {}; qs.docs.forEach(d => { if(d.exists) srv[d.id] = JSON.stringify(d.data().x); });
+      if(!Object.keys(srv).length){ SY.snap = {}; }
+      else if(!Object.keys(SY.snap).length){ D = DEF(); for(const k in srv){ SY.snap[k] = srv[k]; aplicar(k, JSON.parse(srv[k])); } }
+      else {
+        const loc = mapa();
+        for(const k in srv) if(SY.snap[k] !== srv[k]){ if(loc[k] === SY.snap[k]) aplicar(k, JSON.parse(srv[k])); SY.snap[k] = srv[k]; }
+        for(const k in SY.snap) if(!(k in srv)){ if(loc[k] === SY.snap[k]) aplicar(k, null); delete SY.snap[k]; }
+      }
+      SY.aready = true; guardaSnap(); saveLocal(); syncPush(); estadoSync('ok'); refresca(); return;
+    }
+    let cambio = false;
+    qs.docChanges().forEach(c => {
+      if(c.doc.metadata.hasPendingWrites) return;
+      const k = c.doc.id;
+      if(c.type === 'removed'){ if(k in SY.snap){ delete SY.snap[k]; aplicar(k, null); cambio = true; } return; }
+      const x = c.doc.data().x, j = JSON.stringify(x);
+      if(SY.snap[k] !== j){ SY.snap[k] = j; aplicar(k, x); cambio = true; }
+    });
+    estadoSync(qs.metadata.hasPendingWrites ? 'pend' : qs.metadata.fromCache ? 'offline' : 'ok');
+    if(cambio){ guardaSnap(); saveLocal(); refresca(); }
+  }, e => { console.warn(e); estadoSync('error'); });
+}
 async function iniciarSync(){
+  if(ART){ iniciarArtefacto(); return; }
   const s = syncInfo(); if(!s) return;
   try{ if(!await cargarFB()) return; }catch(e){ estadoSync('offline'); return; }
   SY.gid = s.gid; estadoSync('offline');
@@ -876,7 +926,7 @@ async function conectar(modo, cod, pass, yo){
     const em = gid + DOMINIO;
     if(modo === 'crear') await SY.fb.createUserWithEmailAndPassword(SY.auth, em, pass);
     else await SY.fb.signInWithEmailAndPassword(SY.auth, em, pass);
-    SY.gid = gid; localStorage.setItem('dj.sync', JSON.stringify({gid, desde:hoy()})); localStorage.setItem('dj.yo', yo || '');
+    SY.gid = gid; LS.set('dj.sync', JSON.stringify({gid, desde:hoy()})); LS.set('dj.yo', yo || '');
     if(modo === 'crear'){ SY.snap = {}; await syncPush(); }
     else {
       const qs = await SY.fb.getDocsFromServer(SY.fb.collection(SY.db, 'grupos', gid, 'd'));
@@ -890,10 +940,16 @@ async function conectar(modo, cod, pass, yo){
 }
 async function desconectar(borrarLocal){
   try{ if(SY.unsub) SY.unsub(); if(SY.auth) await SY.fb.signOut(SY.auth); }catch(e){}
-  SY.unsub = null; SY.gid = null; SY.snap = {}; localStorage.removeItem('dj.sync'); localStorage.removeItem('dj.snap'); estadoSync('off');
+  SY.unsub = null; SY.gid = null; SY.snap = {}; LS.del('dj.sync'); LS.del('dj.snap'); estadoSync('off');
   if(borrarLocal){ D = DEF(); saveLocal(); }
 }
 function vistaSync(){
+  if(ART){
+    if(!SY.adb) return `<div class="card"><p style="margin:0">Los datos se guardan en este dispositivo. Para compartirlos entre celulares, abre esta página con tu cuenta de Claude.</p></div>`;
+    return `<div class="card"><div><b>Datos compartidos en línea</b><div class="small"><span class="sdot ${SY.estado}" style="position:static;display:inline-block;margin-right:6px"></span><span id="syTxt">${esc({ok:'Sincronizado', pend:'Guardando cambios…', offline:'Conectando…', error:'Error de sincronización'}[SY.estado] || 'Conectando…')}</span></div></div>
+      <p class="small">Todas las personas con quienes compartas esta página como <b>Colaborador</b> (menú <b>Compartir</b> de Claude) ven y editan los mismos datos, al instante, desde su celular o computador. Quien solo tenga permiso de <b>Lector</b> puede verlos pero no cambiarlos.</p>
+      <label class="f" style="margin:0"><span>Tu nombre (para saber quién hizo cada cambio)</span><input id="syYo" value="${esc(LS.get('dj.yo') || '')}" placeholder="Ej.: Mariana"></label></div>`;
+  }
   const s = syncInfo();
   if(!FBC) return `<div class="card"><p style="margin-top:0">Para compartir los datos entre los celulares de la directiva, la app necesita conectarse a su servidor. <b>Todavía no está configurado.</b></p><p class="small mute" style="margin-bottom:0">Mientras tanto, puedes pasar los datos con «Descargar respaldo» y «Restaurar respaldo».</p></div>`;
   if(!s) return `<div class="card"><p style="margin-top:0">Conecta los celulares de toda la directiva para que vean y editen <b>los mismos datos</b>: lo que uno anota aparece en los demás al instante. Funciona sin señal y se sincroniza cuando vuelve.</p>
@@ -904,11 +960,12 @@ function vistaSync(){
     ${SY.estado === 'login' ? '<button class="pri" id="syR">Volver a entrar</button> ' : ''}<div class="row"><button id="syI">${ic('share')} Invitar a la directiva</button><button id="syP">Cambiar contraseña</button><button class="bad" id="syX">Desconectar este celular</button></div></div>`;
 }
 function bindSync(V){
+  const yo = $('#syYo', V); if(yo) yo.onchange = () => { LS.set('dj.yo', yo.value.trim()); toast('Guardado'); };
   const formG = (modo) => form(modo === 'crear' ? 'Crear grupo en línea' : 'Unirme a un grupo', [
     {k:'cod', label:'Código del grupo', req:true, ph:modo === 'crear' ? 'Ej.: embajadores-central' : 'El que te dio la directiva'},
     {k:'pass', label:'Contraseña del grupo (mínimo 6)', type:'password', req:true},
     {k:'yo', label:'Tu nombre', ph:'Para saber quién hizo cada cambio'}
-  ], {cod:modo === 'crear' ? normCod(D.cfg.grupo + ' ' + (D.cfg.iglesia || '').split(' ').slice(-1)[0]) : '', yo:localStorage.getItem('dj.yo') || ''}, async o => {
+  ], {cod:modo === 'crear' ? normCod(D.cfg.grupo + ' ' + (D.cfg.iglesia || '').split(' ').slice(-1)[0]) : '', yo:LS.get('dj.yo') || ''}, async o => {
     toast('Conectando…');
     const go2 = async () => { if(await conectar(modo, o.cod, o.pass, o.yo)){ toast(modo === 'crear' ? 'Grupo creado. Tus datos ya están en línea.' : '¡Listo! Datos del grupo descargados.'); render(); } };
     if(modo === 'unir' && (Object.keys(D.jovenes).length || Object.keys(D.caja).length)) confirmar('Los datos de este celular se reemplazarán por los del grupo', go2, 'Continuar'); else go2();
@@ -932,4 +989,4 @@ function bindSync(V){
 window.go = go; window.editJoven = editJoven;
 render();
 iniciarSync();
-if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if(!ART && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
