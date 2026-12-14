@@ -1,7 +1,7 @@
 /* Ministerio Ad — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 5;
+const APPV = 6;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -27,14 +27,23 @@ const ART = !!(window.claude && typeof window.claude.use === 'function'); // abi
 const KEY = 'dj.datos';
 const DEF = () => ({
   cfg:{grupo:'Ministerio Ad', iglesia:'', moneda:'$', faltas:3,
-    roles:['Dirección','Alabanza','Oración','Lectura','Predicación','Ujieres'],
+    roles:['Dirige','Himno','Especial','Peticiones','Ofrenda','Anuncio','Predica'],
+    tiposSab:['Culto misionero','Culto pro-recepción del Espíritu Santo','Culto evangelístico','Culto especial',''], porAseo:2,
     ministerios:['Alabanza','Ujieres','Danza','Multimedia','Evangelismo','Intercesión'],
     cargos:['Presidente','Vicepresidente','Secretario(a)','Tesorero(a)','Vocal']},
-  jovenes:{}, reuniones:{}, eventos:{}, caja:{}, actas:{}, tareas:{}, visitas:{}, directiva:{}
+  jovenes:{}, reuniones:{}, eventos:{}, caja:{}, actas:{}, tareas:{}, visitas:{}, aseo:{}, directiva:{}
 });
 let D;
+const ROL_VIEJO = {'Dirección':'Dirige','Alabanza':'Himno','Oración':'Peticiones','Predicación':'Predica'};
+function migrarRoles(){ // pasa del orden de culto genérico al de la iglesia (una sola vez)
+  if(D.cfg.ordenV) return; D.cfg.ordenV = 1;
+  if(JSON.stringify(D.cfg.roles) === JSON.stringify(['Dirección','Alabanza','Oración','Lectura','Predicación','Ujieres'])){
+    D.cfg.roles = DEF().cfg.roles;
+    for(const k in D.jovenes){ const j = D.jovenes[k]; if(Array.isArray(j.roles)) j.roles = [...new Set(j.roles.map(r => ROL_VIEJO[r] || r).filter(r => D.cfg.roles.includes(r)))]; }
+  }
+}
 const normJ = j => (j && (j.estado === 'Alejado' ? {...j, estado:'Inactivo'} : j.estado === 'Visitante' ? {...j, estado:'Nuevo'} : j));
-try{ D = Object.assign(DEF(), JSON.parse(LS.get(KEY) || 'null') || {}); D.cfg = Object.assign(DEF().cfg, D.cfg); for(const k in D.jovenes) D.jovenes[k] = normJ(D.jovenes[k]); }catch(e){ D = DEF(); }
+try{ D = Object.assign(DEF(), JSON.parse(LS.get(KEY) || 'null') || {}); D.cfg = Object.assign(DEF().cfg, D.cfg); if(!Array.isArray(D.cfg.tiposSab)) D.cfg.tiposSab = DEF().cfg.tiposSab; for(const k in D.jovenes) D.jovenes[k] = normJ(D.jovenes[k]); migrarRoles(); }catch(e){ D = DEF(); }
 const saveLocal = () => { try{ localStorage.setItem(KEY, JSON.stringify(D)); }catch(e){ if(!ART) toast('No se pudo guardar: memoria llena'); } };
 const save = () => { saveLocal(); if(typeof syncLater === 'function') syncLater(); };
 const vals = o => Object.entries(o).map(([id, x]) => ({id, ...x}));
@@ -63,6 +72,9 @@ const IC = {
   share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
   back:'<path d="M15 18l-6-6 6-6"/>',
   wand:'<path d="M15 4V2M15 10V8M11 6H9M21 6h-2M18 3l-1 1M18 9l-1-1M3 21l11-11"/>',
+  broom:'<path d="M19 3l-7 7"/><path d="M12.5 9.5l2 2c.8.8.8 2 0 2.8L13 15.8l-4.8-4.8 1.5-1.5c.8-.8 2-.8 2.8 0z"/><path d="M8.2 11L4 15.2c1 3 2.8 4.8 4.8 4.8L13 15.8"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
   star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'
 };
 const ic = (n, c = 'ic') => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
@@ -93,7 +105,7 @@ function form(title, fields, v, onSave, onDel){
     if(f.type === 'select') return `<label class="f">${lab}<select name="${f.k}">${f.opts.map(o => { const [ov, ot] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(ov)}" ${String(ov) === String(val) ? 'selected' : ''}>${esc(ot)}</option>`; }).join('')}</select></label>`;
     if(f.type === 'textarea') return `<label class="f">${lab}<textarea name="${f.k}" placeholder="${esc(f.ph || '')}">${esc(val)}</textarea></label>`;
     if(f.type === 'multi') return `<div class="f" style="margin-bottom:12px"><span class="small mute" style="font-weight:600;display:block;margin-bottom:6px">${esc(f.label)}</span><div class="chk">${f.opts.map(o => { const [ov, ot] = Array.isArray(o) ? o : [o, o]; return `<label><input type="checkbox" name="${f.k}" value="${esc(ov)}" ${(val || []).includes(ov) ? 'checked' : ''}>${esc(ot)}</label>`; }).join('') || '<span class="mute small">No hay opciones todavía.</span>'}</div></div>`;
-    if(f.type === 'list') return `<label class="f">${lab}<input name="${f.k}" value="${esc(val)}" placeholder="${esc(f.ph || '')}" list="dl-${f.k}" autocomplete="off"><datalist id="dl-${f.k}">${f.opts.map(o => `<option value="${esc(o)}">`).join('')}</datalist></label>`;
+    if(f.type === 'list') return `<label class="f">${lab}<input name="${f.k}" value="${esc(val)}" placeholder="${esc(f.ph || '')}" list="dl-${f.k.replace(/\W/g, '_')}" autocomplete="off"><datalist id="dl-${f.k.replace(/\W/g, '_')}">${f.opts.map(o => `<option value="${esc(o)}">`).join('')}</datalist></label>`;
     if(f.type === 'bool') return `<div class="chk" style="margin-bottom:12px"><label><input type="checkbox" name="${f.k}" ${val ? 'checked' : ''}>${esc(f.label)}</label></div>`;
     return `<label class="f">${lab}<input name="${f.k}" type="${f.type || 'text'}" value="${esc(val)}" placeholder="${esc(f.ph || '')}" ${f.type === 'number' ? 'inputmode="decimal" step="any"' : ''} ${f.type === 'tel' ? 'inputmode="tel"' : ''}></label>`;
   };
@@ -180,12 +192,15 @@ VIEWS.inicio = V => {
   </div>
   <div class="row" style="margin-bottom:14px"><button class="pri" id="nReu">${ic('check')} Tomar asistencia</button><button id="nInf">${ic('chart')} Informe del mes</button></div>
   ${ries.length ? `<div class="row" style="justify-content:space-between"><h2>${ic('alert')} Necesitan una visita</h2><a class="btn sm" href="#visitas">Ir a Visitas</a></div><p class="small mute" style="margin-top:-6px">Faltaron a las últimas ${D.cfg.faltas} reuniones o más.</p><div class="list">${ries.slice(0, 6).map(j => `<div class="item" onclick="go('joven/${j.id}')">${av(j.nombre)}<div class="tx"><b>${esc(j.nombre)}</b><span>${faltasSeguidas(j.id)} faltas seguidas${ultimaAsist(j.id) ? ' · vino por última vez el ' + fCorta(ultimaAsist(j.id)) : ''}</span></div>${j.tel ? `<a class="btn sm" onclick="event.stopPropagation()" target="_blank" rel="noopener" href="${waLink(j.tel, `¡Hola ${j.nombre.split(' ')[0]}! Te hemos extrañado en el culto de jóvenes. ¿Cómo estás? Estamos orando por ti 🙏`)}">${ic('wa')}</a>` : ''}</div>`).join('')}</div>` : ''}
-  ${cu.length ? `<h2>${ic('cake')} Cumpleaños de esta semana</h2><div class="list">${cu.map(j => `<div class="item" onclick="go('joven/${j.id}')">${av(j.nombre)}<div class="tx"><b>${esc(j.nombre)}</b><span>${j.en === 0 ? '¡Hoy!' : j.en === 1 ? 'Mañana' : fFecha(j.prox)} · cumple ${j.cumple}</span></div>${j.tel ? `<a class="btn sm" onclick="event.stopPropagation()" target="_blank" rel="noopener" href="${waLink(j.tel, `¡Feliz cumpleaños, ${j.nombre.split(' ')[0]}! 🎉 Que el Señor te bendiga grandemente en este nuevo año de vida. Con cariño, ${D.cfg.grupo}.`)}">${ic('wa')}</a>` : ''}</div>`).join('')}</div>` : ''}
+  ${cu.length ? `<div class="row" style="justify-content:space-between"><h2>${ic('cake')} Cumpleaños de esta semana</h2><a class="btn sm" href="#cumples">Ver todos</a></div><div class="list">${cu.map(j => `<div class="item" onclick="go('joven/${j.id}')">${av(j.nombre)}<div class="tx"><b>${esc(j.nombre)}</b><span>${j.en === 0 ? '¡Hoy!' : j.en === 1 ? 'Mañana' : fFecha(j.prox)} · cumple ${j.cumple}</span></div>${j.tel ? `<a class="btn sm" onclick="event.stopPropagation()" target="_blank" rel="noopener" href="${waLink(j.tel, felicitar(j))}">${ic('wa')}</a>` : ''}</div>`).join('')}</div>` : ''}
+  ${(() => { const sab = sabados(hoy(), iso(new Date(Date.now() + 7 * 864e5)))[0]; if(!sab) return ''; const e = vals(D.eventos).find(x => x.fecha === sab && TIPOS.includes(x.tipo)), a = vals(D.aseo).find(x => x.fecha === sab);
+    return `<h2>${ic('star')} ${sab === hoy() ? 'Hoy sábado' : 'Este sábado'} · ${fCorta(sab)}</h2><div class="card">${e ? `<a href="#evento/${e.id}" style="color:inherit;text-decoration:none"><b>${esc(e.titulo)}</b>${e.hora ? ' · ' + fHora(e.hora) : ''}<div class="small" style="margin-top:4px">${Object.entries(e.roles || {}).filter(([, v]) => rolNames(v)).map(([r, v]) => `<span class="mute">${esc(r)}:</span> ${esc(rolNames(v))}`).join(' · ')}</div></a>` : `<span class="mute">No hay culto programado.</span> <a href="#rol">Armar rol</a>`}
+    <div class="small" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">🧹 Aseo: ${a ? esc((a.personas || []).map(jn).join(', ')) : '<a href="#aseo">sin asignar</a>'}</div></div>`; })()}
   <h2>${ic('cal')} Próximas actividades</h2>
   ${ev.length ? `<div class="list">${ev.map(evItem).join('')}</div>` : `<div class="card mute small">No hay actividades próximas. <a href="#agenda">Abrir agenda</a></div>`}
   ${ta.length ? `<h2>${ic('tasks')} Tareas pendientes</h2><div class="list">${ta.map(taskRow).join('')}</div>` : ''}
   ${ult ? `<p class="small mute">Última reunión: ${fFecha(ult.fecha)} (${(ult.presentes || []).length + (+ult.visitas || 0)} asistentes).</p>` : ''}`;
-  $('#nReu').onclick = nuevaReunion; $('#nInf').onclick = () => go('informe');
+  $('#nReu').onclick = nuevaReunion; $('#nInf').onclick = () => go('informe'); avisoCumples();
   bindTasks(V);
 };
 
@@ -200,12 +215,15 @@ VIEWS.jovenes = V => {
     const l = all.filter(j => (fJ.e === 'Todos' || (j.estado || 'Activo') === fJ.e) && (!q || (j.nombre + ' ' + (j.tel || '') + ' ' + (j.ministerios || []).join(' ')).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q)));
     $('#jl').innerHTML = l.length ? `<div class="list">${l.map(j => `<div class="item" onclick="go('joven/${j.id}')">${av(j.nombre)}<div class="tx"><b>${esc(j.nombre)}</b><span>${[edad(j.nac) != null ? edad(j.nac) + ' años' : '', (j.ministerios || []).join(', ')].filter(Boolean).join(' · ') || '&nbsp;'}</span></div>${estPill(j.estado)}</div>`).join('')}</div>` : empty('users', all.length ? 'Nadie coincide con la búsqueda.' : 'Todavía no hay jóvenes registrados.', all.length ? '' : '<button class="pri" onclick="editJoven()">Agregar el primero</button>');
   };
-  V.innerHTML = `<h1>Jóvenes <span class="mute" style="font-size:16px">(${all.length})</span></h1>
+  const cE = e => all.filter(j => (j.estado || 'Activo') === e).length;
+  V.innerHTML = `<h1>Jóvenes</h1>
+   <div class="grid g4" style="margin-bottom:12px">${[['Todos', all.length, 'total'], ['Activo', cE('Activo'), 'activos'], ['Nuevo', cE('Nuevo'), 'nuevos'], ['Inactivo', cE('Inactivo'), 'inactivos']].map(([e, n, l]) => `<button class="stat" data-e="${e}" style="${fJ.e === e ? 'outline:2px solid var(--pri)' : ''}"><b>${n}</b><span>${l}</span></button>`).join('')}</div>
+   <div class="row" style="margin:-4px 0 10px;gap:8px"><a class="btn sm" href="#cumples">${ic('cake')} Cumpleaños</a><a class="btn sm" href="#servicio">${ic('list')} Quién ha servido</a></div>
    <input class="search" id="q" type="search" placeholder="Buscar por nombre, teléfono o ministerio" value="${esc(fJ.q)}">
    <div class="tabs">${['Todos', ...EST].map(e => `<button class="${fJ.e === e ? 'on' : ''}" data-e="${e}">${e} ${e === 'Todos' ? '' : `<span class="mute">${all.filter(j => (j.estado || 'Activo') === e).length}</span>`}</button>`).join('')}</div>
    <div id="jl"></div>`;
   $('#q').oninput = e => { fJ.q = e.target.value; draw(); };
-  $$('.tabs button', V).forEach(b => b.onclick = () => { fJ.e = b.dataset.e; VIEWS.jovenes(V); });
+  $$('[data-e]', V).forEach(b => b.onclick = () => { fJ.e = b.dataset.e; VIEWS.jovenes(V); });
   draw(); fab(() => editJoven());
 };
 function editJoven(id){
@@ -221,6 +239,7 @@ function editJoven(id){
     {k:'alta', label:'Llegó al grupo', type:'date', half:true},
     {k:'ministerios', label:'Ministerios', type:'multi', opts:D.cfg.ministerios},
     {k:'roles', label:'Puede servir en (para el rol de servicio)', type:'multi', opts:D.cfg.roles},
+    {k:'sinAseo', label:'No incluir en el aseo', type:'bool'},
     {k:'dir', label:'Dirección o barrio'},
     {k:'acudiente', label:'Padre, madre o acudiente (y teléfono)'},
     {k:'notas', label:'Notas y peticiones de oración', type:'textarea'}
@@ -256,7 +275,8 @@ VIEWS.joven = (V, id) => {
 };
 
 /* Asistencia */
-const TIPOS = ['Culto de jóvenes','Ensayo','Vigilia','Estudio bíblico','Actividad','Evangelismo','Retiro','Reunión especial'];
+const TCULTO = ['Culto misionero','Culto pro-recepción del Espíritu Santo','Culto evangelístico','Culto especial'];
+const TIPOS = ['Culto de jóvenes',...TCULTO,'Ensayo','Vigilia','Estudio bíblico','Actividad','Evangelismo','Retiro','Reunión especial'];
 function nuevaReunion(){
   form('Nueva reunión', [
     {k:'fecha', label:'Fecha', type:'date', def:hoy(), req:true, half:true},
@@ -318,7 +338,7 @@ VIEWS.reunion = (V, id) => {
 };
 
 /* Agenda y rol de servicio */
-const ETIPOS = ['Culto de jóvenes','Vigilia','Ayuno','Actividad','Evangelismo','Retiro','Ensayo','Pro-fondos','Reunión de directiva','Otro'];
+const ETIPOS = ['Culto de jóvenes',...TCULTO,'Vigilia','Ayuno','Actividad','Evangelismo','Retiro','Ensayo','Pro-fondos','Reunión de directiva','Otro'];
 function evItem(e){
   const d = pd(e.fecha), n = dias(hoy(), e.fecha);
   return `<div class="item" style="${n < 0 ? 'opacity:.55' : ''}" onclick="go('evento/${e.id}')"><div style="width:44px;text-align:center;flex:none"><b style="font-size:20px;display:block;line-height:1">${d.getDate()}</b><span class="tag">${MES[d.getMonth()].slice(0,3)}</span></div><div class="tx"><b>${esc(e.titulo)}</b><span>${DIA[d.getDay()]}${e.hora ? ' · ' + fHora(e.hora) : ''}${e.resp ? ' · ' + esc(e.resp) : ''}${e.lugar ? ' · ' + esc(e.lugar) : ''}</span></div>${n === 0 ? '<span class="pill ok">Hoy</span>' : n === 1 ? '<span class="pill">Mañana</span>' : ''}</div>`;
@@ -338,21 +358,23 @@ VIEWS.agenda = V => {
   ${!delAnio.length && mesP === -1 ? empty('cal', `Aún no hay actividades en ${anioP}. Agrega los cultos, vigilias y actividades con su fecha, hora y responsable.`, '<button class="pri" id="nv0">Agregar actividad</button>') :
     meses.map(i => `<div class="row" style="justify-content:space-between;margin-top:18px"><h2 style="margin:0">${capM(i)}</h2>${porMes[i].length ? `<button class="sm" data-sh="${i}">${ic('share')} Compartir</button>` : ''}</div>
       <div style="margin-top:8px">${porMes[i].length ? `<div class="list">${porMes[i].map(evItem).join('')}</div>` : '<div class="card mute small">Sin actividades este mes.</div>'}</div>`).join('')}
-  <div class="card" style="margin-top:18px;background:linear-gradient(135deg,var(--soft),var(--card))"><div class="row">${ic('wand')}<div style="flex:1;min-width:180px"><b>Rol de servicio automático</b><div class="small mute">Crea los cultos del mes y reparte dirección, alabanza, oración, predicación… entre los jóvenes, de forma justa.</div></div><button class="pri" onclick="go('rol')">Crear rol</button></div></div>`;
-  const nuevo = () => editEvento(null, {fecha:mesP >= 0 ? `${anioP}-${String(mesP + 1).padStart(2, '0')}-01` : hoy(), hora:'19:00', tipo:'Culto de jóvenes', titulo:'Culto de jóvenes'});
+  <div class="card" style="margin-top:18px;background:linear-gradient(135deg,var(--soft),var(--card))"><div class="row">${ic('wand')}<div style="flex:1;min-width:180px"><b>Rol de servicio automático</b><div class="small mute">Crea los cultos de los sábados (misionero, pro-recepción, evangelístico, especial) y reparte el orden de culto entre los jóvenes, de forma justa.</div></div><button class="pri" onclick="go('rol')">Crear rol</button></div><div class="row" style="margin-top:10px"><a class="btn sm" href="#aseo">${ic('broom')} Aseo de los sábados</a><a class="btn sm" href="#servicio">${ic('list')} Quién ha servido</a></div></div>`;
+  const nuevo = () => { const f = sabados(mesP >= 0 ? `${anioP}-${String(mesP + 1).padStart(2, '0')}-01` : hoy(), '9999')[0], tp = tipoSab(f) || 'Culto de jóvenes'; editEvento(null, {fecha:f, hora:'19:00', tipo:tp, titulo:tp}); };
   fab(nuevo); const n0 = $('#nv0'); if(n0) n0.onclick = nuevo;
   $('#ya').onclick = () => { anioP--; VIEWS.agenda(V); }; $('#ys').onclick = () => { anioP++; VIEWS.agenda(V); };
   $$('[data-m]', V).forEach(b => b.onclick = () => { mesP = +b.dataset.m; VIEWS.agenda(V); });
   $$('[data-sh]', V).forEach(b => b.onclick = () => { const i = +b.dataset.sh;
     compartir('Programación', `*${D.cfg.grupo}${D.cfg.iglesia ? ' — ' + D.cfg.iglesia : ''}*\n📋 Programación de ${MES[i]} ${anioP}\n\n` + porMes[i].map(evTexto).join('\n\n') + '\n\n¡Te esperamos! 🙌'); });
 };
+const rolPredica = roles => Object.keys(roles || {}).find(r => /predic/i.test(r)) || D.cfg.roles.find(r => /predic/i.test(r)) || 'Predica';
+const esInvitado = v => v && !D.jovenes[v];
 const rolNames = x => (Array.isArray(x) ? x : [x]).filter(Boolean).map(v => D.jovenes[v] ? jn(v) : v).join(', ');
 const evTexto = e => `📅 *${fFecha(e.fecha)}*${e.hora ? ' — ' + fHora(e.hora) : ''}\n${e.titulo}${e.lugar ? ' (' + e.lugar + ')' : ''}${e.resp ? '\n   • Responsable: ' + e.resp : ''}` + Object.entries(e.roles || {}).filter(([, v]) => rolNames(v)).map(([r, v]) => `\n   • ${r}: ${rolNames(v)}`).join('');
 function editEvento(id, pre){
   const e = id ? D.eventos[id] : (pre || {fecha:hoy(), tipo:'Culto de jóvenes', titulo:'Culto de jóvenes'});
   const js = J().filter(j => j.estado !== 'Inactivo');
-  const roleField = r => ({k:'r_' + r, label:r, type:'select', opts:[['', '— Sin asignar —'], ...js.map(j => [j.id, j.nombre])], half:true});
-  const v = {...e}; Object.entries(e.roles || {}).forEach(([r, x]) => v['r_' + r] = Array.isArray(x) ? x[0] : x);
+  const roleField = r => ({k:'r_' + r, label:r, type:'list', opts:js.map(j => j.nombre), half:true, ph:/predic/i.test(r) ? 'Joven o pastor invitado' : 'Sin asignar'});
+  const v = {...e}; Object.entries(e.roles || {}).forEach(([r, x]) => v['r_' + r] = rolNames(x));
   form(id ? 'Editar actividad' : 'Nueva actividad', [
     {k:'titulo', label:'Título', req:true},
     {k:'fecha', label:'Fecha', type:'date', req:true, half:true},
@@ -363,7 +385,11 @@ function editEvento(id, pre){
     ...D.cfg.roles.map(roleField),
     {k:'desc', label:'Detalles', type:'textarea', ph:'Qué llevar, costo, transporte…'}
   ], v, o => {
-    const roles = {}; D.cfg.roles.forEach(r => { const prev = e.roles && e.roles[r]; if(Array.isArray(prev) && prev.length > 1 && prev[0] === o['r_' + r]) roles[r] = prev; else if(o['r_' + r]) roles[r] = o['r_' + r]; delete o['r_' + r]; });
+    const roles = {}; D.cfg.roles.forEach(r => { const prev = e.roles && e.roles[r], t = o['r_' + r]; delete o['r_' + r];
+      if(!t) return; if(prev && rolNames(prev) === t){ roles[r] = prev; return; }
+      roles[r] = t.split(',').map(x => x.trim()).filter(Boolean).map(x => { const j = J().find(y => y.nombre.toLowerCase() === x.toLowerCase()); return j ? j.id : x; });
+      if(roles[r].length === 1) roles[r] = roles[r][0]; });
+    Object.entries(e.roles || {}).forEach(([r, x]) => { if(!D.cfg.roles.includes(r)) roles[r] = x; }); // turnos antiguos
     const k = id || uid(); D.eventos[k] = {...(D.eventos[k] || {}), ...o, roles};
   }, id ? () => { delete D.eventos[id]; go('agenda'); } : null);
 }
@@ -374,61 +400,197 @@ VIEWS.evento = (V, id) => {
   <h1 style="margin-top:12px">${esc(e.titulo)}</h1>
   <p class="mute" style="margin-top:-8px">${fFecha(e.fecha)} ${pd(e.fecha).getFullYear()}${e.hora ? ' · ' + fHora(e.hora) : ''}${e.lugar ? ' · ' + esc(e.lugar) : ''}</p>
   <span class="pill">${esc(e.tipo || '')}</span>${e.resp ? `<p style="margin:10px 0 0"><span class="mute">Responsable:</span> <b>${esc(e.resp)}</b></p>` : ''}
-  ${rs.length ? `<h2>Responsables</h2><div class="list">${rs.map(([r, v]) => { const ids = (Array.isArray(v) ? v : [v]).filter(Boolean); return `<div class="item" ${D.jovenes[ids[0]] ? `onclick="go('joven/${ids[0]}')"` : ''}>${av(rolNames(v))}<div class="tx"><b>${esc(rolNames(v))}</b><span>${esc(r)}</span></div>${ids.map(x => D.jovenes[x]?.tel ? `<a class="btn sm" onclick="event.stopPropagation()" target="_blank" rel="noopener" href="${waLink(D.jovenes[x].tel, `¡Hola ${jn(x).split(' ')[0]}! Te recordamos que el ${fFecha(e.fecha)}${e.hora ? ' a las ' + fHora(e.hora) : ''} te toca *${r}* en ${e.titulo}. ¡Dios te bendiga! 🙏`)}" title="Recordar por WhatsApp">${ic('wa')}</a>` : '').join('')}</div>`; }).join('')}</div>` : ''}
+  ${rs.length ? `<h2>Responsables</h2><div class="list">${rs.map(([r, v]) => { const ids = (Array.isArray(v) ? v : [v]).filter(Boolean); return `<div class="item" ${D.jovenes[ids[0]] ? `onclick="go('joven/${ids[0]}')"` : ''}>${av(rolNames(v))}<div class="tx"><b>${esc(rolNames(v))}</b><span>${esc(r)}${(Array.isArray(v) ? v : [v]).some(esInvitado) ? ' · invitado' : ''}</span></div>${ids.map(x => D.jovenes[x]?.tel ? `<a class="btn sm" onclick="event.stopPropagation()" target="_blank" rel="noopener" href="${waLink(D.jovenes[x].tel, `¡Hola ${jn(x).split(' ')[0]}! Te recordamos que el ${fFecha(e.fecha)}${e.hora ? ' a las ' + fHora(e.hora) : ''} te toca *${r}* en ${e.titulo}. ¡Dios te bendiga! 🙏`)}" title="Recordar por WhatsApp">${ic('wa')}</a>` : '').join('')}</div>`; }).join('')}</div>` : ''}
   ${e.desc ? `<div class="card" style="white-space:pre-wrap">${esc(e.desc)}</div>` : ''}
   <div class="row" style="margin-top:12px"><button class="pri" id="ed">Editar</button><button id="sh">${ic('share')} Compartir</button><button id="dup">Duplicar</button>${e.fecha <= hoy() ? `<button id="asi">${ic('check')} Tomar asistencia</button>` : ''}</div>`;
   $('#ed').onclick = () => editEvento(id);
   $('#sh').onclick = () => compartir('Actividad', `*${D.cfg.grupo}*\n` + evTexto(e) + (e.desc ? '\n\n' + e.desc : ''));
   $('#dup').onclick = () => { const k = uid(); D.eventos[k] = JSON.parse(JSON.stringify({...e, fecha:hoy()})); save(); go('evento/' + k); setTimeout(() => editEvento(k), 50); };
-  const a = $('#asi'); if(a) a.onclick = () => { const ex = vals(D.reuniones).find(r => r.evento === id); if(ex){ go('reunion/' + ex.id); return; } const k = uid(); D.reuniones[k] = {fecha:e.fecha, tipo:ETIPOS.includes(e.tipo) && TIPOS.includes(e.tipo) ? e.tipo : 'Actividad', tema:e.titulo === e.tipo ? '' : e.titulo, predica:e.roles?.['Predicación'] ? rolNames(e.roles['Predicación']) : '', presentes:[], visitas:0, ofrenda:'', evento:id}; save(); go('reunion/' + k); };
+  const a = $('#asi'); if(a) a.onclick = () => { const ex = vals(D.reuniones).find(r => r.evento === id); if(ex){ go('reunion/' + ex.id); return; } const k = uid(); D.reuniones[k] = {fecha:e.fecha, tipo:ETIPOS.includes(e.tipo) && TIPOS.includes(e.tipo) ? e.tipo : 'Actividad', tema:e.titulo === e.tipo ? '' : e.titulo, predica:rolNames(e.roles?.[rolPredica(e.roles)] || ''), presentes:[], visitas:0, ofrenda:'', evento:id}; save(); go('reunion/' + k); };
 };
 /* Generador del rol */
+const semanaMes = f => Math.ceil(pd(f).getDate() / 7); // 1.º, 2.º… sábado del mes
+const tipoSab = f => (D.cfg.tiposSab || [])[semanaMes(f) - 1] || '';
 VIEWS.rol = V => {
   const t = new Date(); const ini0 = iso(new Date(t.getFullYear(), t.getMonth() + (t.getDate() > 20 ? 1 : 0), t.getDate() > 20 ? 1 : t.getDate()));
   const fin0 = iso(new Date(pd(ini0).getFullYear(), pd(ini0).getMonth() + 1, 0));
   const js = J().filter(j => j.estado !== 'Inactivo');
   const sinRol = js.filter(j => !(j.roles || []).length).length;
-  V.innerHTML = `<button class="sm" onclick="go('agenda')">${ic('back')} Agenda</button>
+  V.innerHTML = `<button class="sm" onclick="go('agenda')">${ic('back')} Programación</button>
   <h1 style="margin-top:12px">Rol de servicio automático</h1>
-  <p class="mute" style="margin-top:-6px">Crea los cultos del período y reparte los turnos: primero a quien lleva más tiempo sin servir, sin repetir a nadie en el mismo culto.</p>
+  <p class="mute" style="margin-top:-6px">Crea los cultos de los sábados con su orden de culto. Primero sirve quien lleva más tiempo sin servir, sin repetir a nadie en el mismo culto.</p>
   ${sinRol ? `<div class="card small" style="border-color:var(--warn)">⚠️ ${sinRol} joven(es) no tienen marcado en qué pueden servir. Edita su ficha («Puede servir en») para incluirlos. Si un turno no tiene a nadie marcado, se reparte entre todos los activos.</div>` : ''}
   <div class="card"><form id="rf">
     <div class="grid"><label class="f"><span>Desde</span><input type="date" name="a" value="${ini0}"></label><label class="f"><span>Hasta</span><input type="date" name="b" value="${fin0}"></label></div>
     <div class="f" style="margin-bottom:12px"><span class="small mute" style="font-weight:600;display:block;margin-bottom:6px">Días de culto</span><div class="chk">${DIA.map((d, i) => `<label><input type="checkbox" name="d" value="${i}" ${i === 6 ? 'checked' : ''}>${d}</label>`).join('')}</div></div>
-    <div class="grid"><label class="f"><span>Hora</span><input type="time" name="h" value="19:00"></label><label class="f"><span>Título</span><input name="t" value="Culto de jóvenes"></label></div>
-    <div class="f" style="margin-bottom:12px"><span class="small mute" style="font-weight:600;display:block;margin-bottom:6px">Turnos a repartir</span><div class="chk">${D.cfg.roles.map(r => `<label><input type="checkbox" name="r" value="${esc(r)}" checked>${esc(r)}</label>`).join('')}</div></div>
-    <label class="f"><span>Personas por turno de Ujieres</span><input type="number" name="u" value="2" min="1" max="6"></label>
+    <label class="f"><span>Hora</span><input type="time" name="h" value="19:00"></label>
+    <div class="f" style="margin-bottom:12px"><span class="small mute" style="font-weight:600;display:block;margin-bottom:6px">Orden de culto (turnos a repartir)</span><div class="chk">${D.cfg.roles.map(r => `<label><input type="checkbox" name="r" value="${esc(r)}" checked>${esc(r)}</label>`).join('')}</div></div>
+    <p class="small mute" style="margin-top:0">Tipo de culto según el sábado: ${(D.cfg.tiposSab || []).map((x, i) => `${i + 1}.º ${x ? esc(x.replace(/^Culto /, '')) : '<i>sin culto</i>'}`).join(' · ')}. <a href="#ajustes">Cambiar</a></p>
     <button class="pri" style="width:100%;justify-content:center">${ic('wand')} Generar vista previa</button>
   </form></div><div id="prev"></div>`;
-  $('#rf').onsubmit = ev => {
-    ev.preventDefault(); const f = ev.target;
-    const a = f.a.value, b = f.b.value, ds = $$('[name=d]:checked', f).map(x => +x.value), rs = $$('[name=r]:checked', f).map(x => x.value), nu = Math.max(1, +f.u.value || 1);
-    if(!a || !b || a > b || !ds.length || !rs.length){ toast('Revisa fechas, días y turnos'); return; }
-    if(!js.length){ toast('Primero registra jóvenes'); return; }
-    const fechas = []; for(let d = pd(a); d <= pd(b); d.setDate(d.getDate() + 1)) if(ds.includes(d.getDay())) fechas.push(iso(d));
-    if(fechas.length > 60){ toast('Máximo 60 cultos a la vez'); return; }
-    // última vez que sirvió cada joven en cada rol y en general
-    const last = {}, cnt = {};
+  let F = [], rs = [], hora = '';
+  const calc = () => {
+    const last = {}, cnt = {}, pr = rolPredica(Object.fromEntries(rs.map(r => [r, 1])));
     vals(D.eventos).forEach(e => Object.entries(e.roles || {}).forEach(([r, x]) => (Array.isArray(x) ? x : [x]).forEach(k => { last[k] = last[k] > e.fecha ? last[k] : e.fecha; last[k + '|' + r] = last[k + '|' + r] > e.fecha ? last[k + '|' + r] : e.fecha; })));
-    const plan = fechas.map(fe => {
+    return F.filter(x => x.on).map(x => {
       const used = new Set(), roles = {};
       for(const r of rs){
+        if(r === pr && x.inv){ roles[r] = x.inv; continue; }
         let pool = js.filter(j => (j.roles || []).includes(r)); if(!pool.length) pool = js;
-        const n = r === 'Ujieres' ? nu : 1, pick = [];
-        for(let i = 0; i < n; i++){
-          const c = pool.filter(j => !used.has(j.id)).sort((x, y) => (last[x.id + '|' + r] || '').localeCompare(last[y.id + '|' + r] || '') || (cnt[x.id] || 0) - (cnt[y.id] || 0) || (last[x.id] || '').localeCompare(last[y.id] || '') || Math.random() - .5)[0];
-          if(!c) break; pick.push(c.id); used.add(c.id); cnt[c.id] = (cnt[c.id] || 0) + 1; last[c.id + '|' + r] = fe; last[c.id] = fe;
-        }
-        if(pick.length) roles[r] = n > 1 ? pick : pick[0];
+        const c = pool.filter(j => !used.has(j.id)).sort((a, b) => (last[a.id + '|' + r] || '').localeCompare(last[b.id + '|' + r] || '') || (cnt[a.id] || 0) - (cnt[b.id] || 0) || (last[a.id] || '').localeCompare(last[b.id] || '') || Math.random() - .5)[0];
+        if(!c) continue; roles[r] = c.id; used.add(c.id); cnt[c.id] = (cnt[c.id] || 0) + 1; last[c.id + '|' + r] = x.fecha; last[c.id] = x.fecha;
       }
-      return {fecha:fe, hora:f.h.value, titulo:f.t.value || 'Culto de jóvenes', tipo:'Culto de jóvenes', lugar:'', roles};
+      return {fecha:x.fecha, hora, titulo:x.tipo, tipo:x.tipo, lugar:'', roles};
     });
-    $('#prev').innerHTML = `<h2>Vista previa (${plan.length} cultos)</h2><div class="list">${plan.map(p => `<div class="item" style="cursor:default;align-items:flex-start"><div style="width:44px;text-align:center;flex:none"><b style="font-size:20px;display:block;line-height:1">${pd(p.fecha).getDate()}</b><span class="tag">${MES[pd(p.fecha).getMonth()].slice(0,3)}</span></div><div class="tx"><b>${esc(p.titulo)}</b><span>${Object.entries(p.roles).map(([r, x]) => `${esc(r)}: <b style="display:inline;font-weight:600;color:var(--ink)">${esc(rolNames(x))}</b>`).join('<br>')}</span></div></div>`).join('')}</div>
-    <div class="row"><button class="pri" id="sv">Guardar en la agenda</button><button id="re">Volver a repartir</button></div>`;
-    $('#re').onclick = () => f.requestSubmit();
-    $('#sv').onclick = () => { plan.forEach(p => D.eventos[uid()] = p); save(); toast(`${plan.length} cultos agregados`); go('agenda'); setTimeout(() => compartir('Rol de servicio', `*${D.cfg.grupo}* — Rol de servicio\n\n` + plan.map(evTexto).join('\n\n') + '\n\nSi no puedes cumplir tu turno, avisa con tiempo a la directiva. ¡Dios les bendiga! 🙌'), 100); };
-    $('#prev').scrollIntoView({behavior:'smooth'});
   };
+  const draw = () => {
+    const plan = calc(), pm = Object.fromEntries(plan.map(p => [p.fecha, p]));
+    $('#prev').innerHTML = `<h2>Vista previa (${plan.length} cultos)</h2>
+    <p class="small mute" style="margin-top:-6px">Desmarca los sábados en que no hay culto por otra programación. Si viene un pastor invitado, escribe su nombre y la predicación queda para él.</p>
+    ${F.map((x, i) => { const p = pm[x.fecha]; return `<div class="card" style="${x.on ? '' : 'opacity:.6'}">
+      <div class="row" style="align-items:flex-start"><div style="width:44px;text-align:center;flex:none"><b style="font-size:20px;display:block;line-height:1">${pd(x.fecha).getDate()}</b><span class="tag">${MES[pd(x.fecha).getMonth()].slice(0,3)}</span></div>
+      <div style="flex:1;min-width:0"><div class="chk" style="margin-bottom:8px"><label><input type="checkbox" data-on="${i}" ${x.on ? 'checked' : ''}>${x.on ? 'Hay culto' : 'Sin culto (otra programación)'}</label></div>
+      ${x.on ? `<select data-tp="${i}" style="margin-bottom:8px">${[...new Set([...TCULTO, 'Culto de jóvenes', x.tipo])].map(o => `<option ${o === x.tipo ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>
+      <input data-inv="${i}" value="${esc(x.inv)}" placeholder="Pastor invitado (opcional)" style="margin-bottom:8px">
+      <div class="small">${Object.entries(p.roles).map(([r, v]) => `<span class="mute">${esc(r)}:</span> <b>${esc(rolNames(v))}</b>`).join('<br>')}</div>` : ''}</div></div></div>`; }).join('')}
+    <div class="row"><button class="pri" id="sv">Guardar en la programación</button><button id="re">Volver a repartir</button></div>`;
+    $$('[data-on]').forEach(c => c.onchange = () => { F[+c.dataset.on].on = c.checked; draw(); });
+    $$('[data-tp]').forEach(c => c.onchange = () => { F[+c.dataset.tp].tipo = c.value; draw(); });
+    $$('[data-inv]').forEach(c => c.onchange = () => { F[+c.dataset.inv].inv = c.value.trim(); draw(); });
+    $('#re').onclick = draw;
+    $('#sv').onclick = () => { const plan = calc(); if(!plan.length){ toast('No hay cultos marcados'); return; } plan.forEach(p => D.eventos[uid()] = p); save(); toast(`${plan.length} cultos agregados`); go('agenda');
+      setTimeout(() => compartir('Rol de servicio', `*${D.cfg.grupo}* — Rol de servicio\n\n` + plan.map(evTexto).join('\n\n') + '\n\nSi no puedes cumplir tu turno, avisa con tiempo a la directiva. ¡Dios les bendiga! 🙌'), 100); };
+  };
+  $('#rf').onsubmit = ev => {
+    ev.preventDefault(); const f = ev.target;
+    const a = f.a.value, b = f.b.value, ds = $$('[name=d]:checked', f).map(x => +x.value); rs = $$('[name=r]:checked', f).map(x => x.value); hora = f.h.value;
+    if(!a || !b || a > b || !ds.length || !rs.length){ toast('Revisa fechas, días y turnos'); return; }
+    if(!js.length){ toast('Primero registra jóvenes'); return; }
+    F = []; for(let d = pd(a); d <= pd(b); d.setDate(d.getDate() + 1)) if(ds.includes(d.getDay())){ const fe = iso(d), ya = vals(D.eventos).some(e => e.fecha === fe && TIPOS.includes(e.tipo)), tp = d.getDay() === 6 ? tipoSab(fe) : 'Culto de jóvenes'; F.push({fecha:fe, on:!!tp && !ya, tipo:tp || 'Culto especial', inv:''}); }
+    if(F.length > 60){ toast('Máximo 60 cultos a la vez'); return; }
+    draw(); $('#prev').scrollIntoView({behavior:'smooth'});
+  };
+};
+
+/* Aseo de los sábados */
+const sabados = (a, b) => { const r = []; const d = pd(a); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7)); for(; iso(d) <= b; d.setDate(d.getDate() + 7)) r.push(iso(d)); return r; };
+const aseoJ = () => J().filter(j => j.estado !== 'Inactivo' && !j.sinAseo);
+const aseoTexto = a => `🧹 *${fFecha(a.fecha)}*: ${(a.personas || []).map(jn).join(', ') || '—'}${a.area ? ' (' + a.area + ')' : ''}`;
+function editAseo(id, pre = {}){
+  const a = id ? D.aseo[id] : {fecha:sabados(hoy(), iso(new Date(Date.now() + 8 * 864e5)))[0], personas:[], ...pre};
+  form(id ? 'Turno de aseo' : 'Nuevo turno de aseo', [
+    {k:'fecha', label:'Fecha', type:'date', req:true, half:true},
+    {k:'area', label:'Área (opcional)', half:true, ph:'Templo, baños…'},
+    {k:'personas', label:'Encargados', type:'multi', opts:aseoJ().map(j => [j.id, j.nombre])},
+    {k:'hecho', label:'Aseo realizado', type:'bool'}
+  ], a, o => { if(!o.personas.length){ toast('Elige al menos un encargado'); return; } D.aseo[id || uid()] = {...(D.aseo[id] || {}), ...o}; }, id ? () => delete D.aseo[id] : null);
+}
+let verAseoPas = false;
+VIEWS.aseo = V => {
+  const all = vals(D.aseo).sort((a, b) => a.fecha.localeCompare(b.fecha)), fut = all.filter(a => a.fecha >= hoy()), pas = all.filter(a => a.fecha < hoy()).reverse();
+  const fila = a => `<div class="item" data-as="${a.id}" style="align-items:flex-start;${a.fecha < hoy() && !a.hecho ? '' : ''}"><div style="width:44px;text-align:center;flex:none"><b style="font-size:20px;display:block;line-height:1">${pd(a.fecha).getDate()}</b><span class="tag">${MES[pd(a.fecha).getMonth()].slice(0,3)}</span></div><div class="tx"><b>${(a.personas || []).map(k => esc(jn(k))).join(', ') || '—'}</b><span>${DIA[pd(a.fecha).getDay()]}${a.area ? ' · ' + esc(a.area) : ''}</span></div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><button class="sm pill ${a.hecho ? 'ok' : a.fecha < hoy() ? 'bad' : ''}" data-ah="${a.id}" style="min-height:30px;border:0">${a.hecho ? '✓ Hecho' : a.fecha < hoy() ? 'No marcado' : 'Pendiente'}</button>${a.fecha >= hoy() ? `<div class="row" style="gap:4px">${(a.personas || []).filter(k => D.jovenes[k]?.tel).map(k => `<a class="btn sm" onclick="event.stopPropagation()" target="_blank" rel="noopener" title="Recordar a ${esc(jn(k))}" href="${waLink(D.jovenes[k].tel, `¡Hola ${jn(k).split(' ')[0]}! Te recordamos que el ${fFecha(a.fecha)} te toca el *aseo*${a.area ? ' (' + a.area + ')' : ''}. ¡Dios te bendiga! 🙏`)}">${ic('wa')}</a>`).join('')}</div>` : ''}</div></div>`;
+  V.innerHTML = `<button class="sm" onclick="go('mas')">${ic('back')} Más</button>
+  <h1 style="margin-top:12px">Aseo de los sábados</h1>
+  <p class="mute" style="margin-top:-6px">Cronograma de aseo por turnos: el sistema reparte primero a quien hace más tiempo no le toca.</p>
+  <div class="row" style="margin-bottom:12px"><button class="pri" id="gen">${ic('wand')} Generar cronograma</button>${fut.length ? `<button id="sha">${ic('share')} Compartir</button>` : ''}</div>
+  <div id="agen"></div>
+  ${fut.length ? `<h2>Próximos turnos</h2><div class="list">${fut.map(fila).join('')}</div>` : empty('broom', 'Aún no hay cronograma de aseo. Toca «Generar cronograma» para repartir los sábados entre los jóvenes.', '')}
+  ${pas.length ? `<button class="sm" id="vp" style="margin-top:14px">${verAseoPas ? 'Ocultar' : 'Ver'} turnos anteriores (${pas.length})</button>${verAseoPas ? `<div class="list" style="margin-top:10px">${pas.map(fila).join('')}</div>` : ''}` : ''}`;
+  fab(() => editAseo());
+  $$('[data-as]', V).forEach(b => b.onclick = () => editAseo(b.dataset.as));
+  $$('[data-ah]', V).forEach(b => b.onclick = e => { e.stopPropagation(); const a = D.aseo[b.dataset.ah]; a.hecho = !a.hecho; save(); render(); });
+  const vp = $('#vp'); if(vp) vp.onclick = () => { verAseoPas = !verAseoPas; VIEWS.aseo(V); };
+  const sh = $('#sha'); if(sh) sh.onclick = () => compartir('Aseo', `*${D.cfg.grupo}* — Cronograma de aseo\n\n${fut.map(aseoTexto).join('\n')}\n\nSi no puedes en tu fecha, cambia con otro joven y avisa a la directiva. ¡Gracias por servir! 🙌`);
+  $('#gen').onclick = () => {
+    const t = new Date(), a0 = hoy(), b0 = iso(new Date(t.getFullYear(), t.getMonth() + 2, 0));
+    $('#agen').innerHTML = `<div class="card"><form id="gf"><div class="grid"><label class="f"><span>Desde</span><input type="date" name="a" value="${a0}"></label><label class="f"><span>Hasta</span><input type="date" name="b" value="${b0}"></label></div>
+      <div class="grid"><label class="f"><span>Personas por sábado</span><input type="number" name="n" min="1" max="10" value="${D.cfg.porAseo || 2}"></label><label class="f"><span>Área (opcional)</span><input name="ar" placeholder="Templo"></label></div>
+      <p class="small mute" style="margin-top:0">Participan ${aseoJ().length} jóvenes activos y nuevos. Para sacar a alguien, marca «No incluir en el aseo» en su ficha.</p>
+      <button class="pri" style="width:100%;justify-content:center">Repartir</button></form><div id="ap"></div></div>`;
+    $('#gf').onsubmit = ev => {
+      ev.preventDefault(); const f = ev.target, n = Math.max(1, +f.n.value || 1), js = aseoJ();
+      if(!js.length){ toast('Primero registra jóvenes'); return; }
+      D.cfg.porAseo = n;
+      const ya = new Set(vals(D.aseo).map(a => a.fecha)), fs = sabados(f.a.value, f.b.value).filter(x => !ya.has(x));
+      if(!fs.length){ toast('Esos sábados ya tienen turno'); return; }
+      const last = {}, cnt = {}; vals(D.aseo).forEach(a => (a.personas || []).forEach(k => { if(!last[k] || a.fecha > last[k]) last[k] = a.fecha; }));
+      const plan = fs.map(fe => { const p = js.slice().sort((x, y) => (last[x.id] || '').localeCompare(last[y.id] || '') || (cnt[x.id] || 0) - (cnt[y.id] || 0) || Math.random() - .5).slice(0, n).map(j => j.id); p.forEach(k => { last[k] = fe; cnt[k] = (cnt[k] || 0) + 1; }); return {fecha:fe, personas:p, area:f.ar.value.trim(), hecho:false}; });
+      $('#ap').innerHTML = `<h2>Vista previa</h2><pre class="share">${esc(plan.map(aseoTexto).join('\n'))}</pre><div class="row" style="margin-top:10px"><button class="pri" id="asv">Guardar</button><button id="are">Volver a repartir</button></div>`;
+      $('#are').onclick = () => f.requestSubmit();
+      $('#asv').onclick = () => { plan.forEach(p => D.aseo[uid()] = p); save(); toast(`${plan.length} sábados de aseo agregados`); render(); setTimeout(() => compartir('Aseo', `*${D.cfg.grupo}* — Cronograma de aseo\n\n${plan.map(aseoTexto).join('\n')}\n\n¡Gracias por servir! 🙌`), 100); };
+    };
+  };
+};
+
+/* Registro de servicio: quién ha servido y en qué */
+function servicios(){ // [{fecha, rol, quien, ev}]
+  const r = [];
+  vals(D.eventos).forEach(e => Object.entries(e.roles || {}).forEach(([rol, x]) => (Array.isArray(x) ? x : [x]).filter(Boolean).forEach(q => r.push({fecha:e.fecha, rol, quien:q, ev:e.id, titulo:e.titulo}))));
+  vals(D.aseo).forEach(a => (a.personas || []).forEach(q => r.push({fecha:a.fecha, rol:'Aseo', quien:q, aseo:a.id})));
+  return r.sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
+let perServ = 'anio';
+VIEWS.servicio = V => {
+  const t = new Date(), desde = perServ === 'anio' ? t.getFullYear() + '-01-01' : perServ === '3m' ? iso(new Date(t.getFullYear(), t.getMonth() - 3, t.getDate())) : '0000';
+  const all = servicios(), hechos = all.filter(x => x.fecha <= hoy() && x.fecha >= desde), prox = all.filter(x => x.fecha > hoy()).reverse();
+  const roles = [...new Set([...D.cfg.roles, ...hechos.map(x => x.rol)])].filter(r => hechos.some(x => x.rol === r));
+  const filas = J().filter(j => j.estado !== 'Inactivo').map(j => { const m = hechos.filter(x => x.quien === j.id); const c = {}; m.forEach(x => c[x.rol] = (c[x.rol] || 0) + 1); return {j, n:m.length, c, ult:m[0]?.fecha, prox:prox.find(x => x.quien === j.id)}; }).sort((a, b) => a.n - b.n || (a.ult || '').localeCompare(b.ult || ''));
+  const inv = hechos.filter(x => !D.jovenes[x.quien]);
+  V.innerHTML = `<button class="sm" onclick="go('mas')">${ic('back')} Más</button>
+  <h1 style="margin-top:12px">Registro de servicio</h1>
+  <p class="mute" style="margin-top:-6px">Quién ha servido, en qué y cuándo (según los cultos de la programación y el aseo). Arriba, quien menos ha servido.</p>
+  <div class="tabs">${[['anio', 'Este año'], ['3m', 'Últimos 3 meses'], ['todo', 'Todo']].map(([k, l]) => `<button class="${perServ === k ? 'on' : ''}" data-p="${k}">${l}</button>`).join('')}</div>
+  <div class="grid g4" style="margin-bottom:12px"><div class="stat"><b>${hechos.filter(x => D.jovenes[x.quien]).length}</b><span>servicios de jóvenes</span></div><div class="stat"><b>${filas.filter(f => f.n).length}</b><span>jóvenes han servido</span></div><div class="stat"><b>${filas.filter(f => !f.n).length}</b><span>aún no han servido</span></div><div class="stat"><b>${new Set(inv.map(x => x.quien)).size}</b><span>pastores / invitados</span></div></div>
+  ${filas.length ? `<div class="list">${filas.map(f => `<div class="item" onclick="go('joven/${f.j.id}')" style="align-items:flex-start">${av(f.j.nombre)}<div class="tx"><b>${esc(f.j.nombre)} <span class="mute" style="font-weight:500">· ${f.n} ${f.n === 1 ? 'vez' : 'veces'}</span></b><span>${f.n ? `Última vez: ${fCorta(f.ult)}` : '<span style="color:var(--warn)">No ha servido en este período</span>'}${f.prox ? ` · Próximo: ${esc(f.prox.rol)} el ${fCorta(f.prox.fecha)}` : ''}</span>${f.n ? `<span style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px">${Object.entries(f.c).map(([r, n]) => `<span class="pill">${esc(r)} ${n}</span>`).join('')}</span>` : ''}</div></div>`).join('')}</div>` : empty('users', 'Registra jóvenes y arma el rol para ver aquí quién va sirviendo.', '')}
+  ${roles.length ? `<h2>Por turno</h2><div class="card small">${roles.map(r => { const m = hechos.filter(x => x.rol === r); const c = {}; m.forEach(x => c[x.quien] = (c[x.quien] || 0) + 1); return `<p style="margin:0 0 8px"><b>${esc(r)}</b> (${m.length}): ${Object.entries(c).sort((a, b) => b[1] - a[1]).map(([q, n]) => `${esc(rolNames(q))}${n > 1 ? ' ×' + n : ''}`).join(', ')}</p>`; }).join('')}</div>` : ''}
+  ${inv.length ? `<h2>Pastores e invitados</h2><div class="list">${inv.map(x => `<div class="item" onclick="go('evento/${x.ev}')"><div class="tx"><b>${esc(x.quien)}</b><span>${fFecha(x.fecha)} · ${esc(x.rol)} · ${esc(x.titulo || '')}</span></div></div>`).join('')}</div>` : ''}
+  ${hechos.length ? `<h2>Bitácora</h2><div class="list">${hechos.slice(0, 60).map(x => `<div class="item" ${x.ev ? `onclick="go('evento/${x.ev}')"` : ''}><div style="width:44px;text-align:center;flex:none"><b style="font-size:18px;display:block;line-height:1">${pd(x.fecha).getDate()}</b><span class="tag">${MES[pd(x.fecha).getMonth()].slice(0,3)}</span></div><div class="tx"><b>${esc(rolNames(x.quien))}</b><span>${esc(x.rol)}${x.titulo ? ' · ' + esc(x.titulo) : ''}</span></div></div>`).join('')}</div>` : ''}
+  <div class="row" style="margin-top:14px"><button id="shs">${ic('share')} Compartir resumen</button></div>`;
+  $$('[data-p]', V).forEach(b => b.onclick = () => { perServ = b.dataset.p; VIEWS.servicio(V); });
+  $('#shs').onclick = () => compartir('Registro de servicio', `*${D.cfg.grupo}* — Registro de servicio (${perServ === 'anio' ? 'año ' + t.getFullYear() : perServ === '3m' ? 'últimos 3 meses' : 'todo'})\n\n` + filas.slice().reverse().map(f => `• ${f.j.nombre}: ${f.n ? Object.entries(f.c).map(([r, n]) => `${r} ${n}`).join(', ') : 'aún no ha servido'}`).join('\n'));
+};
+
+/* Cumpleaños */
+const icsEsc = x => String(x).replace(/[\\,;]/g, m => '\\' + m).replace(/\n/g, '\\n');
+async function descargar(name, blob, titulo){
+  if(ART){ try{ const dl = await window.claude.use('downloads'); if(dl){ await dl.save({filename:name, data:blob}); return true; } }catch(e){ if(e && e.code === 'declined') return false; } toast('Aquí no se pudo descargar el archivo.'); return false; }
+  const file = new File([blob], name, {type:blob.type});
+  if(navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file], title:titulo || name}); return true; }catch(e){ if(e.name === 'AbortError') return false; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); return true;
+}
+function cumplesICS(){
+  const js = J().filter(j => j.nac && j.estado !== 'Inactivo'), st = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const L = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Ministerio Ad//Cumpleaños//ES','CALSCALE:GREGORIAN','X-WR-CALNAME:Cumpleaños ' + icsEsc(D.cfg.grupo)];
+  js.forEach(j => { const d = j.nac.replace(/-/g, '');
+    L.push('BEGIN:VEVENT', 'UID:cumple-' + j.id + '@ministerio-ad', 'DTSTAMP:' + st, 'DTSTART;VALUE=DATE:' + d, 'RRULE:FREQ=YEARLY', 'SUMMARY:' + icsEsc('🎂 Cumpleaños de ' + j.nombre),
+      'DESCRIPTION:' + icsEsc(`Felicita a ${j.nombre}${j.tel ? ' (' + j.tel + ')' : ''} de parte de ${D.cfg.grupo}.`), 'TRANSP:TRANSPARENT',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT15H', 'DESCRIPTION:' + icsEsc('Mañana cumple años ' + j.nombre), 'END:VALARM',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT8H', 'DESCRIPTION:' + icsEsc('Hoy cumple años ' + j.nombre), 'END:VALARM', 'END:VEVENT'); });
+  L.push('END:VCALENDAR'); return {n:js.length, txt:L.join('\r\n')};
+}
+const felicitar = j => `¡Feliz cumpleaños, ${j.nombre.split(' ')[0]}! 🎉 Que el Señor te bendiga grandemente en este nuevo año de vida. Con cariño, ${D.cfg.grupo}.`;
+function avisoCumples(){ // recordatorio al abrir la app (una vez al día)
+  if(LS.get('dj.cuav') === hoy()) return; const h = cumples(0, 1); if(!h.length) return; LS.set('dj.cuav', hoy());
+  const t = h.map(j => `${j.nombre}${j.en === 0 ? ' (¡hoy!)' : ' (mañana)'}`).join(', ');
+  toast('🎂 Cumpleaños: ' + t);
+  try{ if(!ART && 'Notification' in window && Notification.permission === 'granted'){ const n = () => new Notification('🎂 Cumpleaños', {body:t, icon:'icon-192.png', tag:'cumple-' + hoy()}); navigator.serviceWorker?.ready ? navigator.serviceWorker.ready.then(r => r.showNotification('🎂 Cumpleaños', {body:t, icon:'icon-192.png', tag:'cumple-' + hoy()})).catch(n) : n(); } }catch(e){}
+}
+VIEWS.cumples = V => {
+  const js = J().filter(j => j.estado !== 'Inactivo'), con = cumples(0, 366).filter(j => j.estado !== 'Inactivo').sort((a, b) => a.en - b.en), sin = js.filter(j => !j.nac);
+  const m0 = new Date().getMonth(), porMes = MES.map((_, i) => con.filter(j => pd(j.nac).getMonth() === i).sort((a, b) => pd(a.nac).getDate() - pd(b.nac).getDate()));
+  const fila = j => `<div class="item" onclick="go('joven/${j.id}')">${av(j.nombre)}<div class="tx"><b>${esc(j.nombre)}</b><span>${pd(j.nac).getDate()} de ${MES[pd(j.nac).getMonth()]} · cumple ${j.cumple}${j.en === 0 ? ' · <b style="display:inline;color:var(--pri)">¡HOY!</b>' : j.en === 1 ? ' · mañana' : j.en <= 30 ? ` · en ${j.en} días` : ''}</span></div>${j.tel ? `<a class="btn sm" onclick="event.stopPropagation()" target="_blank" rel="noopener" href="${waLink(j.tel, felicitar(j))}" title="Felicitar por WhatsApp">${ic('wa')}</a>` : ''}</div>`;
+  const pr = con.filter(j => j.en <= 30), perm = !ART && 'Notification' in window ? Notification.permission : 'na';
+  V.innerHTML = `<button class="sm" onclick="go('mas')">${ic('back')} Más</button>
+  <h1 style="margin-top:12px">Cumpleaños</h1>
+  <div class="card" style="background:linear-gradient(135deg,var(--soft),var(--card))"><div class="row">${ic('bell')}<div style="flex:1;min-width:190px"><b>Recordatorios</b><div class="small mute">Agrega todos los cumpleaños al calendario de tu celular: te avisará el día anterior y el mismo día, cada año. La app también te avisa al abrirla.</div></div></div>
+    <div class="row" style="margin-top:10px"><button class="pri" id="ics">${ic('cal')} Agregar al calendario</button>${perm === 'default' ? `<button id="ntf">${ic('bell')} Activar avisos</button>` : ''}<button id="shm">${ic('share')} Cumpleañeros del mes</button></div></div>
+  <h2>Próximos 30 días</h2>
+  ${pr.length ? `<div class="list">${pr.map(fila).join('')}</div>` : '<div class="card mute small">Nadie cumple años en los próximos 30 días.</div>'}
+  ${MES.map((_, k) => (m0 + k) % 12).filter(i => porMes[i].length).map(i => `<h2>${capM(i)} <span class="mute" style="font-weight:500">(${porMes[i].length})</span></h2><div class="list">${porMes[i].map(fila).join('')}</div>`).join('')}
+  ${sin.length ? `<div class="card small" style="margin-top:14px">Falta la fecha de nacimiento de ${sin.length}: ${sin.map(j => `<a href="#joven/${j.id}">${esc(j.nombre)}</a>`).join(', ')}.</div>` : ''}`;
+  $('#ics').onclick = async () => { const c = cumplesICS(); if(!c.n){ toast('Nadie tiene fecha de nacimiento registrada'); return; } if(await descargar('cumpleanos-ministerio-ad.ics', new Blob([c.txt], {type:'text/calendar'}), 'Cumpleaños')) toast(`${c.n} cumpleaños listos: abre el archivo para agregarlos al calendario`); };
+  const nt = $('#ntf'); if(nt) nt.onclick = async () => { try{ const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Avisos activados' : 'No se activaron los avisos'); }catch(e){} render(); };
+  $('#shm').onclick = () => compartir('Cumpleañeros', `*${D.cfg.grupo}*\n🎂 Cumpleañeros de ${MES[m0]}\n\n${porMes[m0].length ? porMes[m0].map(j => `• ${pd(j.nac).getDate()} — ${j.nombre}`).join('\n') : 'Este mes no hay cumpleañeros.'}\n\n¡Felicidades! Dios les bendiga 🙌`);
 };
 
 /* Visitas */
@@ -483,6 +645,10 @@ VIEWS.mas = V => {
     ['inicio','home','Panel de inicio', 'Resumen, cumpleaños y quién necesita visita'],
     ['caja','cash','Ofrendas y finanzas', `Caja: ${money(saldo())} · Gastos de directiva · Presupuesto`],
     ['misiones','star','Ofrendas misioneras', `Fondo misionero: ${money(saldo('misiones'))}`],
+    ['cumples','cake','Cumpleaños', `${cumples(0, 30).length} en los próximos 30 días · recordatorios`],
+    ['aseo','broom','Aseo de los sábados', (() => { const a = vals(D.aseo).filter(x => x.fecha >= hoy()).sort((x, y) => x.fecha.localeCompare(y.fecha))[0]; return a ? `Próximo: ${fCorta(a.fecha)} · ${(a.personas || []).map(jn).join(', ')}` : 'Cronograma de aseo por turnos'; })()],
+    ['servicio','list','Registro de servicio', 'Quién ha servido y en qué'],
+    ['rol','wand','Rol de servicio automático', 'Orden de culto de los sábados'],
     ['directiva','users','Directiva y actas', 'Cargos, reuniones y acuerdos'],
     ['tareas','tasks','Tareas', `${tareasPend().length} pendientes`],
     ['informe','chart','Informe mensual', 'Para el pastor, listo para enviar'],
@@ -781,18 +947,20 @@ function editCfg(){
     {k:'iglesia', label:'Iglesia', ph:'Ej.: Iglesia Pentecostal Unida, sede central'},
     {k:'moneda', label:'Símbolo de moneda', half:true},
     {k:'faltas', label:'Avisar después de … faltas seguidas', type:'number', half:true},
-    {k:'roles', label:'Turnos del culto (separados por coma)'},
+    {k:'roles', label:'Orden de culto (turnos, separados por coma)'},
+    ...[0, 1, 2, 3, 4].map(i => ({k:'ts' + i, label:`Culto del ${i + 1}.º sábado (vacío = sin culto)`, def:(D.cfg.tiposSab || [])[i] || ''})),
     {k:'ministerios', label:'Ministerios (separados por coma)'},
     {k:'cargos', label:'Cargos de la directiva (separados por coma)'}
   ], {...D.cfg, roles:D.cfg.roles.join(', '), ministerios:D.cfg.ministerios.join(', '), cargos:D.cfg.cargos.join(', ')}, o => {
     const sp = s => [...new Set(String(s).split(',').map(x => x.trim()).filter(Boolean))];
-    Object.assign(D.cfg, o, {faltas:Math.max(1, +o.faltas || 3), roles:sp(o.roles), ministerios:sp(o.ministerios), cargos:sp(o.cargos)});
+    const ts = [0, 1, 2, 3, 4].map(i => { const x = o['ts' + i]; delete o['ts' + i]; return x; });
+    Object.assign(D.cfg, o, {tiposSab:ts, faltas:Math.max(1, +o.faltas || 3), roles:sp(o.roles), ministerios:sp(o.ministerios), cargos:sp(o.cargos)});
   });
 }
 VIEWS.ajustes = V => {
   const n = JSON.stringify(D).length;
   V.innerHTML = `<button class="sm" onclick="go('mas')">${ic('back')} Más</button><h1 style="margin-top:12px">Ajustes</h1>
-  <div class="card"><dl class="kv"><dt>Grupo</dt><dd>${esc(D.cfg.grupo)}</dd><dt>Iglesia</dt><dd>${esc(D.cfg.iglesia || '—')}</dd><dt>Turnos</dt><dd>${esc(D.cfg.roles.join(', '))}</dd><dt>Ministerios</dt><dd>${esc(D.cfg.ministerios.join(', '))}</dd><dt>Cargos</dt><dd>${esc(D.cfg.cargos.join(', '))}</dd></dl><button style="margin-top:12px" id="cf">${ic('gear')} Editar</button></div>
+  <div class="card"><dl class="kv"><dt>Grupo</dt><dd>${esc(D.cfg.grupo)}</dd><dt>Iglesia</dt><dd>${esc(D.cfg.iglesia || '—')}</dd><dt>Orden de culto</dt><dd>${esc(D.cfg.roles.join(', '))}</dd><dt>Sábados</dt><dd>${(D.cfg.tiposSab || []).map((x, i) => `${i + 1}.º ${esc(x || 'sin culto')}`).join('<br>')}</dd><dt>Ministerios</dt><dd>${esc(D.cfg.ministerios.join(', '))}</dd><dt>Cargos</dt><dd>${esc(D.cfg.cargos.join(', '))}</dd></dl><button style="margin-top:12px" id="cf">${ic('gear')} Editar</button></div>
   <h2 id="compartir">Compartir entre celulares</h2>
   ${vistaSync()}
   <h2>Respaldo</h2>
@@ -805,7 +973,7 @@ VIEWS.ajustes = V => {
   $('#ex').onclick = async () => {
     const name = `directiva-joven-${hoy()}.json`, blob = new Blob([JSON.stringify({app:'directiva-joven', v:1, fecha:hoy(), datos:D}, null, 1)], {type:'application/json'});
     const file = new File([blob], name, {type:'application/json'});
-    if(ART){ try{ const dl = await window.claude.use('downloads'); if(dl){ await dl.save({filename:name, data:blob}); LS.set('dj.bk', hoy()); render(); return; } }catch(e){ if(e && e.code === 'declined') return; } toast('Aquí no se pudo descargar el respaldo.'); return; }
+    if(ART){ if(await descargar(name, blob)){ LS.set('dj.bk', hoy()); render(); } return; }
     if(navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file], title:'Respaldo Ministerio Ad'}); LS.set('dj.bk', hoy()); render(); return; }catch(e){ if(e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); LS.set('dj.bk', hoy()); setTimeout(render, 300);
   };
@@ -822,7 +990,7 @@ VIEWS.ajustes = V => {
 function demo(){
   const nombres = ['Andrés Gómez','Valentina Ruiz','Samuel Ortiz','Daniela Castro','Juan David Pérez','Mariana López','Santiago Rojas','Isabella Moreno','Esteban Vargas','Laura Jiménez','Felipe Herrera','Sara Medina','Camilo Torres','Natalia Ríos','Mateo Salazar','Gabriela Peña'];
   const t = new Date(), ids = [];
-  D = DEF(); D.cfg.grupo = 'Jóvenes Embajadores'; D.cfg.iglesia = 'Iglesia de ejemplo';
+  D = DEF(); D.cfg.ordenV = 1; D.cfg.grupo = 'Jóvenes Embajadores'; D.cfg.iglesia = 'Iglesia de ejemplo';
   nombres.forEach((n, i) => {
     const id = uid() + i; ids.push(id);
     const nac = new Date(t.getFullYear() - 15 - (i % 10), (t.getMonth() + (i === 2 ? 0 : i)) % 12, i === 2 ? Math.min(28, t.getDate() + 2) : 3 + i);
@@ -846,7 +1014,10 @@ function demo(){
   D.caja[uid()] = {fecha:hoy(), tipo:'in', monto:120, cat:'Venta / pro-fondos', desc:'Venta de empanadas'};
   D.directiva = {'Presidente':ids[0], 'Vicepresidente':ids[1], 'Secretario(a)':ids[3], 'Tesorero(a)':ids[5], 'Vocal':ids[6]};
   const n2 = new Date(t); n2.setDate(t.getDate() + 6);
-  D.eventos[uid()] = {fecha:iso(n2), hora:'20:00', titulo:'Vigilia de jóvenes', tipo:'Vigilia', lugar:'Templo', resp:nombres[0], roles:{'Dirección':ids[0], 'Alabanza':ids[1], 'Predicación':ids[6]}, desc:'Traer Biblia y cobija.'};
+  D.eventos[uid()] = {fecha:iso(n2), hora:'20:00', titulo:'Vigilia de jóvenes', tipo:'Vigilia', lugar:'Templo', resp:nombres[0], roles:{'Dirige':ids[0], 'Himno':ids[1], 'Predica':ids[6]}, desc:'Traer Biblia y cobija.'};
+  sabados(iso(new Date(t.getFullYear(), t.getMonth(), 1)), iso(new Date(t.getFullYear(), t.getMonth() + 1, 0))).forEach((f, i) => { const tp = tipoSab(f); if(!tp) return;
+    D.eventos[uid()] = {fecha:f, hora:'19:00', titulo:tp, tipo:tp, lugar:'', roles:Object.fromEntries(D.cfg.roles.map((r, k) => [r, /predic/i.test(r) && i === 1 ? 'Pastor Daniel Mora (invitado)' : ids[(i * 3 + k) % 10]]))};
+    D.aseo[uid()] = {fecha:f, personas:[ids[(i * 2) % 14], ids[(i * 2 + 1) % 14]], hecho:f < hoy()}; });
   D.visitas[uid()] = {tipo:'Joven nuevo', nombre:nombres[14], jovenId:ids[14], fecha:hoy(), encargado:nombres[0], notas:'Vino invitado por Samuel. Quiere bautizarse.', estado:'Hecho'};
   D.visitas[uid()] = {tipo:'Visita en casa', nombre:nombres[11], jovenId:ids[11], fecha:hoy(), encargado:nombres[1], notas:'Ha faltado varias semanas. Orar por su familia.', estado:'Pendiente'};
   const ac = uid(); D.actas[ac] = {fecha:hoy(), titulo:'Reunión de directiva', asist:[ids[0], ids[1], ids[3], ids[5]], temas:'Planeación de la vigilia\nVisitas a jóvenes alejados', acuerdos:'Comprar refrigerio para la vigilia\nVisitar a Sara Medina esta semana'};
@@ -862,7 +1033,7 @@ const FB_CONFIG = null; // ← pegar aquí la configuración web del proyecto de
 const EMU = LS.get('dj.emu') === '1';
 const FBC = EMU ? {apiKey:'demo-key', authDomain:'localhost', projectId:'demo-dj', appId:'demo'} : FB_CONFIG;
 const DOMINIO = '@directiva-joven.app';
-const COLS = ['jovenes','reuniones','eventos','caja','actas','tareas','visitas'], SING = ['cfg','directiva','promesas'];
+const COLS = ['jovenes','reuniones','eventos','caja','actas','tareas','visitas','aseo'], SING = ['cfg','directiva','promesas'];
 const SY = {fb:null, auth:null, db:null, gid:null, unsub:null, estado:'off', snap:{}, t:null, pend:false, adb:null, aready:false, q:{}, ro:false};
 const enLinea = () => SY.aready || !!syncInfo();
 try{ SY.snap = JSON.parse(LS.get('dj.snap') || '{}'); }catch(e){}
