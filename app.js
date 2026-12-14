@@ -1,7 +1,7 @@
 /* Ministerio Ad — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 6;
+const APPV = 7;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -31,7 +31,7 @@ const DEF = () => ({
     tiposSab:['Culto misionero','Culto pro-recepción del Espíritu Santo','Culto evangelístico','Culto especial',''], porAseo:2,
     ministerios:['Alabanza','Ujieres','Danza','Multimedia','Evangelismo','Intercesión'],
     cargos:['Presidente','Vicepresidente','Secretario(a)','Tesorero(a)','Vocal']},
-  jovenes:{}, reuniones:{}, eventos:{}, caja:{}, actas:{}, tareas:{}, visitas:{}, aseo:{}, directiva:{}
+  jovenes:{}, reuniones:{}, eventos:{}, caja:{}, actas:{}, tareas:{}, visitas:{}, aseo:{}, semanas:{}, directiva:{}
 });
 let D;
 const ROL_VIEJO = {'Dirección':'Dirige','Alabanza':'Himno','Oración':'Peticiones','Predicación':'Predica'};
@@ -154,7 +154,7 @@ const tareasPend = () => vals(D.tareas).filter(t => !t.hecho).sort((a, b) => (a.
 
 /* ---------- Rutas ---------- */
 const NAV = [['agenda','Programación','cal'],['jovenes','Jóvenes','users'],['asistencia','Cultos','check'],['visitas','Visitas','door'],['caja','Finanzas','cash']];
-const SUB = {joven:'jovenes', reunion:'asistencia', evento:'agenda', rol:'agenda', misiones:'caja'};
+const SUB = {joven:'jovenes', reunion:'asistencia', evento:'agenda', rol:'agenda', semana:'agenda', misiones:'caja'};
 function route(){ const [r, id] = (location.hash.slice(1) || 'inicio').split('/'); return {r, id:id && decodeURIComponent(id)}; }
 const go = h => { location.hash = h; };
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
@@ -276,7 +276,7 @@ VIEWS.joven = (V, id) => {
 
 /* Asistencia */
 const TCULTO = ['Culto misionero','Culto pro-recepción del Espíritu Santo','Culto evangelístico','Culto especial'];
-const TIPOS = ['Culto de jóvenes',...TCULTO,'Ensayo','Vigilia','Estudio bíblico','Actividad','Evangelismo','Retiro','Reunión especial'];
+const TIPOS = ['Culto de jóvenes',...TCULTO,'Semana juvenil','Ensayo','Vigilia','Estudio bíblico','Actividad','Evangelismo','Retiro','Reunión especial'];
 function nuevaReunion(){
   form('Nueva reunión', [
     {k:'fecha', label:'Fecha', type:'date', def:hoy(), req:true, half:true},
@@ -338,7 +338,7 @@ VIEWS.reunion = (V, id) => {
 };
 
 /* Agenda y rol de servicio */
-const ETIPOS = ['Culto de jóvenes',...TCULTO,'Vigilia','Ayuno','Actividad','Evangelismo','Retiro','Ensayo','Pro-fondos','Reunión de directiva','Otro'];
+const ETIPOS = ['Culto de jóvenes',...TCULTO,'Semana juvenil','Vigilia','Ayuno','Actividad','Evangelismo','Retiro','Ensayo','Pro-fondos','Reunión de directiva','Otro'];
 function evItem(e){
   const d = pd(e.fecha), n = dias(hoy(), e.fecha);
   return `<div class="item" style="${n < 0 ? 'opacity:.55' : ''}" onclick="go('evento/${e.id}')"><div style="width:44px;text-align:center;flex:none"><b style="font-size:20px;display:block;line-height:1">${d.getDate()}</b><span class="tag">${MES[d.getMonth()].slice(0,3)}</span></div><div class="tx"><b>${esc(e.titulo)}</b><span>${DIA[d.getDay()]}${e.hora ? ' · ' + fHora(e.hora) : ''}${e.resp ? ' · ' + esc(e.resp) : ''}${e.lugar ? ' · ' + esc(e.lugar) : ''}</span></div>${n === 0 ? '<span class="pill ok">Hoy</span>' : n === 1 ? '<span class="pill">Mañana</span>' : ''}</div>`;
@@ -353,6 +353,7 @@ VIEWS.agenda = V => {
   const meses = mesP >= 0 ? [mesP] : MES.map((_, i) => i).filter(i => porMes[i].length);
   V.innerHTML = `<h1>Programación anual</h1>
   ${prox ? `<div class="card" style="background:var(--pri);color:#fff;border:0;cursor:pointer" onclick="go('evento/${prox.id}')"><div class="row"><div style="width:56px;text-align:center;background:rgba(255,255,255,.15);border-radius:12px;padding:6px 0"><b style="font-size:24px;display:block;line-height:1">${pd(prox.fecha).getDate()}</b><span class="small">${MES[pd(prox.fecha).getMonth()].slice(0,3)}</span></div><div style="flex:1;min-width:0"><span class="small" style="opacity:.85">Próxima actividad</span><b style="display:block;font-size:18px">${esc(prox.titulo)}</b><span class="small" style="opacity:.85">${DIA[pd(prox.fecha).getDay()]}${prox.hora ? ' · ' + fHora(prox.hora) : ''}${prox.resp ? ' · Responsable: ' + esc(prox.resp) : ''}</span></div></div></div>` : ''}
+  ${(() => { const sm = vals(D.semanas).find(x => +x.anio === anioP); return sm ? `<a class="card" href="#semana/${sm.id}" style="display:block;text-decoration:none;color:inherit;border-color:var(--pri)"><div class="row">${ic('star')}<div style="flex:1;min-width:0"><b>Semana juvenil ${sm.anio}</b><div class="small mute">«${esc(sm.lema)}» · ${sm.lunes ? 'semana del ' + fCorta(sm.lunes) : '<b style="display:inline;color:var(--warn)">fecha por definir</b>'}</div></div></div></a>` : `<button class="sm" id="nsj" style="margin-bottom:12px">${ic('star')} Semana juvenil ${anioP}</button>`; })()}
   <div class="row" style="margin-bottom:8px"><button class="sm" id="ya" aria-label="Año anterior">${ic('back')}</button><b style="font-size:20px">${anioP}</b><button class="sm" id="ys" aria-label="Año siguiente" style="transform:scaleX(-1)">${ic('back')}</button><span class="mute small" style="margin-left:auto">${delAnio.length} actividades</span></div>
   <div class="tabs"><button class="${mesP === -1 ? 'on' : ''}" data-m="-1">Todo el año</button>${MES.map((m, i) => `<button class="${mesP === i ? 'on' : ''}" data-m="${i}">${capM(i).slice(0, 3)}${porMes[i].length ? ` <span class="mute">${porMes[i].length}</span>` : ''}</button>`).join('')}</div>
   ${!delAnio.length && mesP === -1 ? empty('cal', `Aún no hay actividades en ${anioP}. Agrega los cultos, vigilias y actividades con su fecha, hora y responsable.`, '<button class="pri" id="nv0">Agregar actividad</button>') :
@@ -361,6 +362,7 @@ VIEWS.agenda = V => {
   <div class="card" style="margin-top:18px;background:linear-gradient(135deg,var(--soft),var(--card))"><div class="row">${ic('wand')}<div style="flex:1;min-width:180px"><b>Rol de servicio automático</b><div class="small mute">Crea los cultos de los sábados (misionero, pro-recepción, evangelístico, especial) y reparte el orden de culto entre los jóvenes, de forma justa.</div></div><button class="pri" onclick="go('rol')">Crear rol</button></div><div class="row" style="margin-top:10px"><a class="btn sm" href="#aseo">${ic('broom')} Aseo de los sábados</a><a class="btn sm" href="#servicio">${ic('list')} Quién ha servido</a></div></div>`;
   const nuevo = () => { const f = sabados(mesP >= 0 ? `${anioP}-${String(mesP + 1).padStart(2, '0')}-01` : hoy(), '9999')[0], tp = tipoSab(f) || 'Culto de jóvenes'; editEvento(null, {fecha:f, hora:'19:00', tipo:tp, titulo:tp}); };
   fab(nuevo); const n0 = $('#nv0'); if(n0) n0.onclick = nuevo;
+  const nsj = $('#nsj'); if(nsj) nsj.onclick = () => { editSemana(); setTimeout(() => { const a = $('.sheet [name=anio]'); if(a) a.value = anioP; }, 30); };
   $('#ya').onclick = () => { anioP--; VIEWS.agenda(V); }; $('#ys').onclick = () => { anioP++; VIEWS.agenda(V); };
   $$('[data-m]', V).forEach(b => b.onclick = () => { mesP = +b.dataset.m; VIEWS.agenda(V); });
   $$('[data-sh]', V).forEach(b => b.onclick = () => { const i = +b.dataset.sh;
@@ -396,7 +398,7 @@ function editEvento(id, pre){
 VIEWS.evento = (V, id) => {
   const e = D.eventos[id]; if(!e){ go('agenda'); return; }
   const rs = Object.entries(e.roles || {}).filter(([, v]) => rolNames(v));
-  V.innerHTML = `<button class="sm" onclick="go('agenda')">${ic('back')} Agenda</button>
+  V.innerHTML = `<button class="sm" onclick="go('${e.semana ? 'semana/' + e.semana : 'agenda'}')">${ic('back')} ${e.semana ? 'Semana juvenil' : 'Programación'}</button>
   <h1 style="margin-top:12px">${esc(e.titulo)}</h1>
   <p class="mute" style="margin-top:-8px">${fFecha(e.fecha)} ${pd(e.fecha).getFullYear()}${e.hora ? ' · ' + fHora(e.hora) : ''}${e.lugar ? ' · ' + esc(e.lugar) : ''}</p>
   <span class="pill">${esc(e.tipo || '')}</span>${e.resp ? `<p style="margin:10px 0 0"><span class="mute">Responsable:</span> <b>${esc(e.resp)}</b></p>` : ''}
@@ -409,6 +411,21 @@ VIEWS.evento = (V, id) => {
   const a = $('#asi'); if(a) a.onclick = () => { const ex = vals(D.reuniones).find(r => r.evento === id); if(ex){ go('reunion/' + ex.id); return; } const k = uid(); D.reuniones[k] = {fecha:e.fecha, tipo:ETIPOS.includes(e.tipo) && TIPOS.includes(e.tipo) ? e.tipo : 'Actividad', tema:e.titulo === e.tipo ? '' : e.titulo, predica:rolNames(e.roles?.[rolPredica(e.roles)] || ''), presentes:[], visitas:0, ofrenda:'', evento:id}; save(); go('reunion/' + k); };
 };
 /* Generador del rol */
+function repartir(items, rs, js, excluir = new Set()){ // items [{fecha, inv}] → roles de cada culto; primero quien lleva más tiempo sin servir
+  const last = {}, cnt = {}, pr = rolPredica(Object.fromEntries(rs.map(r => [r, 1])));
+  vals(D.eventos).forEach(e => { if(excluir.has(e.id)) return; Object.entries(e.roles || {}).forEach(([r, x]) => (Array.isArray(x) ? x : [x]).forEach(k => { last[k] = last[k] > e.fecha ? last[k] : e.fecha; last[k + '|' + r] = last[k + '|' + r] > e.fecha ? last[k + '|' + r] : e.fecha; })); });
+  return items.map(x => {
+    const used = new Set(), roles = {};
+    for(const r of rs){
+      if(r === pr && x.inv){ roles[r] = x.inv; continue; }
+      let pool = js.filter(j => (j.roles || []).includes(r)); if(!pool.length) pool = js;
+      const c = pool.filter(j => !used.has(j.id)).sort((a, b) => (last[a.id + '|' + r] || '').localeCompare(last[b.id + '|' + r] || '') || (cnt[a.id] || 0) - (cnt[b.id] || 0) || (last[a.id] || '').localeCompare(last[b.id] || '') || Math.random() - .5)[0];
+      if(!c) continue; roles[r] = c.id; used.add(c.id); cnt[c.id] = (cnt[c.id] || 0) + 1; last[c.id + '|' + r] = x.fecha; last[c.id] = x.fecha;
+    }
+    return roles;
+  });
+}
+
 const semanaMes = f => Math.ceil(pd(f).getDate() / 7); // 1.º, 2.º… sábado del mes
 const tipoSab = f => (D.cfg.tiposSab || [])[semanaMes(f) - 1] || '';
 VIEWS.rol = V => {
@@ -429,20 +446,7 @@ VIEWS.rol = V => {
     <button class="pri" style="width:100%;justify-content:center">${ic('wand')} Generar vista previa</button>
   </form></div><div id="prev"></div>`;
   let F = [], rs = [], hora = '';
-  const calc = () => {
-    const last = {}, cnt = {}, pr = rolPredica(Object.fromEntries(rs.map(r => [r, 1])));
-    vals(D.eventos).forEach(e => Object.entries(e.roles || {}).forEach(([r, x]) => (Array.isArray(x) ? x : [x]).forEach(k => { last[k] = last[k] > e.fecha ? last[k] : e.fecha; last[k + '|' + r] = last[k + '|' + r] > e.fecha ? last[k + '|' + r] : e.fecha; })));
-    return F.filter(x => x.on).map(x => {
-      const used = new Set(), roles = {};
-      for(const r of rs){
-        if(r === pr && x.inv){ roles[r] = x.inv; continue; }
-        let pool = js.filter(j => (j.roles || []).includes(r)); if(!pool.length) pool = js;
-        const c = pool.filter(j => !used.has(j.id)).sort((a, b) => (last[a.id + '|' + r] || '').localeCompare(last[b.id + '|' + r] || '') || (cnt[a.id] || 0) - (cnt[b.id] || 0) || (last[a.id] || '').localeCompare(last[b.id] || '') || Math.random() - .5)[0];
-        if(!c) continue; roles[r] = c.id; used.add(c.id); cnt[c.id] = (cnt[c.id] || 0) + 1; last[c.id + '|' + r] = x.fecha; last[c.id] = x.fecha;
-      }
-      return {fecha:x.fecha, hora, titulo:x.tipo, tipo:x.tipo, lugar:'', roles};
-    });
-  };
+  const calc = () => { const on = F.filter(x => x.on), R = repartir(on, rs, js); return on.map((x, i) => ({fecha:x.fecha, hora, titulo:x.tipo, tipo:x.tipo, lugar:'', roles:R[i]})); };
   const draw = () => {
     const plan = calc(), pm = Object.fromEntries(plan.map(p => [p.fecha, p]));
     $('#prev').innerHTML = `<h2>Vista previa (${plan.length} cultos)</h2>
@@ -470,6 +474,81 @@ VIEWS.rol = V => {
     if(F.length > 60){ toast('Máximo 60 cultos a la vez'); return; }
     draw(); $('#prev').scrollIntoView({behavior:'smooth'});
   };
+};
+
+/* Semana juvenil: lema general, fecha que puede quedar por definir, cultos martes, jueves, sábado y domingo */
+const DOFF = {1:0, 2:1, 3:2, 4:3, 5:4, 6:5, 0:6}; // desplazamiento desde el lunes
+const lunesDe = f => { const d = pd(f); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return iso(d); };
+const fechaDia = (sm, dia) => { if(!sm.lunes) return ''; const d = pd(sm.lunes); d.setDate(d.getDate() + DOFF[dia]); return iso(d); };
+const ordDias = ds => [...ds].map(Number).sort((a, b) => DOFF[a] - DOFF[b]);
+const semanasOrd = () => vals(D.semanas).sort((a, b) => (b.anio - a.anio) || (b.lunes || '').localeCompare(a.lunes || ''));
+const semActual = () => { const l = semanasOrd(); return l.find(x => !x.lunes || fechaDia(x, ordDias(x.dias).slice(-1)[0]) >= hoy()) || l[0]; };
+function editSemana(id){
+  const sm = id ? D.semanas[id] : {anio:new Date(Date.now() + 30 * 864e5).getFullYear(), dias:['2', '4', '6', '0'], hora:'19:00', cultos:{}};
+  form(id ? 'Editar semana juvenil' : 'Nueva semana juvenil', [
+    {k:'lema', label:'Lema general', req:true, ph:'Ej.: «Firmes y adelante»'},
+    {k:'cita', label:'Versículo base (opcional)', ph:'Ej.: 1 Timoteo 4:12'},
+    {k:'anio', label:'Año', type:'number', half:true},
+    {k:'hora', label:'Hora de los cultos', type:'time', half:true},
+    {k:'dias', label:'Días que nos tocan', type:'multi', opts:[1, 2, 3, 4, 5, 6, 0].map(i => [String(i), DIA[i]])},
+    {k:'notas', label:'Notas', type:'textarea', ph:'Invitados, ofrendas, actividades especiales…'}
+  ], {...sm, dias:(sm.dias || []).map(String)}, o => {
+    if(!o.dias.length){ toast('Elige al menos un día'); return; }
+    const k = id || uid(); D.semanas[k] = {...(D.semanas[k] || {}), ...o, anio:+o.anio || new Date().getFullYear(), cultos:(D.semanas[k] || {}).cultos || {}};
+    if(id) sincSemana(k); toast('Semana juvenil guardada'); if(!id) setTimeout(() => go('semana'), 50);
+  }, id ? () => { vals(D.eventos).filter(e => e.semana === id).forEach(e => delete D.eventos[e.id]); delete D.semanas[id]; } : null);
+}
+function editDiaSemana(id, dia){
+  const sm = D.semanas[id], c = (sm.cultos || {})[dia] || {};
+  form(`Culto del ${DIA[dia]}`, [
+    {k:'tema', label:'Tema del día (opcional)', ph:'Subtema dentro del lema'},
+    {k:'predica', label:'Predica', type:'list', opts:J().map(j => j.nombre), ph:'Joven o pastor invitado'},
+    {k:'hora', label:'Hora', type:'time', def:sm.hora}
+  ], c, o => { sm.cultos = sm.cultos || {}; sm.cultos[dia] = o; sincSemana(id); });
+}
+function sincSemana(id){ // mantiene los cultos de la programación al día con la semana
+  const sm = D.semanas[id]; if(!sm) return;
+  const evs = vals(D.eventos).filter(e => e.semana === id);
+  if(!sm.lunes){ evs.forEach(e => delete D.eventos[e.id]); return; }
+  const ds = ordDias(sm.dias), titulo = dia => `Semana Juvenil · ${(sm.cultos?.[dia]?.tema) || DIA[dia][0].toUpperCase() + DIA[dia].slice(1)}`;
+  evs.filter(e => !ds.includes(+e.dia)).forEach(e => delete D.eventos[e.id]);
+  const falta = ds.filter(d => !evs.some(e => +e.dia === d));
+  const js = J().filter(j => j.estado !== 'Inactivo'), R = repartir(falta.map(d => ({fecha:fechaDia(sm, d), inv:sm.cultos?.[d]?.predica || ''})), D.cfg.roles, js);
+  falta.forEach((d, i) => { const pr = rolPredica(R[i]), p = sm.cultos?.[d]?.predica; if(p){ const j = J().find(y => y.nombre.toLowerCase() === p.toLowerCase()); R[i][pr] = j ? j.id : p; } D.eventos[uid()] = {semana:id, dia:d, tipo:'Semana juvenil', lugar:'', roles:R[i]}; });
+  vals(D.eventos).filter(e => e.semana === id).forEach(e => { const d = +e.dia, c = sm.cultos?.[d] || {}; Object.assign(D.eventos[e.id], {fecha:fechaDia(sm, d), hora:c.hora || sm.hora || '', titulo:titulo(d), desc:`Lema: ${sm.lema}${sm.cita ? ' (' + sm.cita + ')' : ''}`});
+    if(c.predica){ const pr = rolPredica(e.roles), j = J().find(y => y.nombre.toLowerCase() === c.predica.toLowerCase()); D.eventos[e.id].roles = {...(e.roles || {}), [pr]:j ? j.id : c.predica}; } });
+}
+const semTexto = sm => `*${D.cfg.grupo}*\n🔥 *SEMANA JUVENIL ${sm.anio}*\n📖 Lema: «${sm.lema}»${sm.cita ? '\n' + sm.cita : ''}\n\n${sm.lunes ? '' : '📅 Fecha por definir\n\n'}` + ordDias(sm.dias).map(d => { const c = sm.cultos?.[d] || {}, e = vals(D.eventos).find(x => x.semana === sm.id && +x.dia === d);
+  return `• *${DIA[d][0].toUpperCase() + DIA[d].slice(1)}${sm.lunes ? ' ' + pd(fechaDia(sm, d)).getDate() + ' de ' + MES[pd(fechaDia(sm, d)).getMonth()] : ''}*${(c.hora || sm.hora) ? ' — ' + fHora(c.hora || sm.hora) : ''}${c.tema ? '\n   ' + c.tema : ''}${e ? Object.entries(e.roles || {}).filter(([, v]) => rolNames(v)).map(([r, v]) => `\n   ${r}: ${rolNames(v)}`).join('') : c.predica ? '\n   Predica: ' + c.predica : ''}`; }).join('\n\n') + '\n\n¡No faltes! Invita a tus amigos 🙌';
+VIEWS.semana = (V, sid) => {
+  const sm = sid && D.semanas[sid] ? {id:sid, ...D.semanas[sid]} : semActual();
+  if(!sm){ V.innerHTML = `<button class="sm" onclick="go('agenda')">${ic('back')} Programación</button><h1 style="margin-top:12px">Semana juvenil</h1>${empty('star', 'Crea la semana juvenil con su lema general. Puedes dejar la fecha por definir y ponerla cuando la iglesia la confirme.', '<button class="pri" id="ns">Crear semana juvenil</button>')}`; $('#ns').onclick = () => editSemana(); return; }
+  const id = sm.id, ds = ordDias(sm.dias), otras = semanasOrd().filter(x => x.id !== id);
+  const fin = sm.lunes ? fechaDia(sm, ds[ds.length - 1]) : '', ini = sm.lunes ? fechaDia(sm, ds[0]) : '';
+  V.innerHTML = `<button class="sm" onclick="go('agenda')">${ic('back')} Programación</button>
+  <div class="card" style="margin-top:12px;background:linear-gradient(135deg,#6d28d9,#a21caf);color:#fff;border:0">
+    <span class="small" style="opacity:.85;letter-spacing:.08em">SEMANA JUVENIL ${sm.anio}</span>
+    <h1 style="margin:6px 0;color:#fff">«${esc(sm.lema)}»</h1>${sm.cita ? `<div style="opacity:.9">${esc(sm.cita)}</div>` : ''}
+    <div style="margin-top:12px;padding:10px 12px;background:rgba(255,255,255,.15);border-radius:12px">📅 ${sm.lunes ? `Del ${DIA[pd(ini).getDay()]} ${fCorta(ini)} al ${DIA[pd(fin).getDay()]} ${fCorta(fin)} ${pd(fin).getFullYear()}` : '<b>Fecha por definir</b>'}</div></div>
+  <div class="row" style="margin-bottom:6px"><button class="pri" id="fd">${ic('cal')} ${sm.lunes ? 'Cambiar fecha' : 'Definir fecha'}</button>${sm.lunes ? '<button id="qf">Quitar fecha</button>' : ''}<button id="es">Editar lema y días</button><button id="ss">${ic('share')} Compartir</button></div>
+  ${sm.lunes ? '' : '<p class="small mute">Cuando sepan la fecha, tócala en «Definir fecha»: los cultos se agregan solos a la programación con su orden de culto repartido.</p>'}
+  <h2>Cultos de la semana</h2>
+  <div class="list">${ds.map(d => { const c = sm.cultos?.[d] || {}, e = vals(D.eventos).find(x => x.semana === id && +x.dia === d), f = sm.lunes ? fechaDia(sm, d) : '';
+    return `<div class="item" data-dia="${d}" style="align-items:flex-start"><div style="width:52px;text-align:center;flex:none"><b style="font-size:${f ? 20 : 14}px;display:block;line-height:1.1">${f ? pd(f).getDate() : DIA[d].slice(0, 3)}</b><span class="tag">${f ? MES[pd(f).getMonth()].slice(0, 3) : 'por def.'}</span></div><div class="tx"><b>${DIA[d][0].toUpperCase() + DIA[d].slice(1)}${c.tema ? ': ' + esc(c.tema) : ''}</b><span style="display:block">${fHora(c.hora || sm.hora || '') || ''}${c.predica && !e ? ' · Predica: ' + esc(c.predica) : ''}</span>${e ? `<span class="small" style="display:block;margin-top:4px;color:var(--ink);line-height:1.5">${Object.entries(e.roles || {}).filter(([, v]) => rolNames(v)).map(([r, v]) => `<span class="mute">${esc(r)}:</span> ${esc(rolNames(v))}`).join(' · ')}</span>` : ''}</div>${e ? `<button class="sm" data-ev="${e.id}">Orden</button>` : ''}</div>`; }).join('')}</div>
+  <p class="small mute">Toca un día para ponerle tema, hora o predicador (por ejemplo, un pastor invitado).${sm.lunes ? ' Con «Orden» editas el orden de culto completo.' : ''}</p>
+  ${sm.notas ? `<div class="card" style="white-space:pre-wrap">${esc(sm.notas)}</div>` : ''}
+  ${otras.length ? `<h2>Otras semanas juveniles</h2><div class="list">${otras.map(x => `<a class="item" href="#semana/${x.id}" style="text-decoration:none">${ic('star')}<div class="tx"><b>${x.anio} · «${esc(x.lema)}»</b><span>${x.lunes ? 'Semana del ' + fCorta(x.lunes) : 'Fecha por definir'}</span></div></a>`).join('')}</div>` : ''}
+  <button class="sm" id="nsx" style="margin-top:14px">${ic('plus')} Nueva semana juvenil</button>`;
+  $$('[data-dia]', V).forEach(b => b.onclick = () => editDiaSemana(id, +b.dataset.dia));
+  $$('[data-ev]', V).forEach(b => b.onclick = e => { e.stopPropagation(); editEvento(b.dataset.ev); });
+  $('#es').onclick = () => editSemana(id); $('#nsx').onclick = () => editSemana();
+  $('#ss').onclick = () => compartir('Semana juvenil', semTexto(sm));
+  const q = $('#qf'); if(q) q.onclick = () => confirmar('¿Quitar la fecha? Los cultos de esta semana se quitarán de la programación (el lema y los temas se conservan).', () => { D.semanas[id].lunes = ''; sincSemana(id); save(); render(); }, 'Quitar fecha');
+  $('#fd').onclick = () => form('Fecha de la semana juvenil', [{k:'f', label:'Cualquier día de esa semana', type:'date', req:true, def:sm.lunes ? fechaDia(sm, ds[0]) : ''}], {}, o => {
+    D.semanas[id].lunes = lunesDe(o.f); sincSemana(id);
+    const ch = ds.map(d => fechaDia(D.semanas[id], d)).filter(f => vals(D.eventos).some(e => e.fecha === f && !e.semana && TIPOS.includes(e.tipo)));
+    toast(ch.length ? `Fecha guardada. Ojo: ya había culto el ${ch.map(fCorta).join(', ')}; revisa la programación.` : 'Fecha guardada: los cultos ya están en la programación');
+  });
 };
 
 /* Aseo de los sábados */
@@ -648,6 +727,7 @@ VIEWS.mas = V => {
     ['cumples','cake','Cumpleaños', `${cumples(0, 30).length} en los próximos 30 días · recordatorios`],
     ['aseo','broom','Aseo de los sábados', (() => { const a = vals(D.aseo).filter(x => x.fecha >= hoy()).sort((x, y) => x.fecha.localeCompare(y.fecha))[0]; return a ? `Próximo: ${fCorta(a.fecha)} · ${(a.personas || []).map(jn).join(', ')}` : 'Cronograma de aseo por turnos'; })()],
     ['servicio','list','Registro de servicio', 'Quién ha servido y en qué'],
+    ['semana','star','Semana juvenil', (() => { const sm = semActual(); return sm ? `«${sm.lema}» · ${sm.lunes ? 'semana del ' + fCorta(sm.lunes) : 'fecha por definir'}` : 'Lema general y cultos martes, jueves, sábado y domingo'; })()],
     ['rol','wand','Rol de servicio automático', 'Orden de culto de los sábados'],
     ['directiva','users','Directiva y actas', 'Cargos, reuniones y acuerdos'],
     ['tareas','tasks','Tareas', `${tareasPend().length} pendientes`],
@@ -1033,7 +1113,7 @@ const FB_CONFIG = null; // ← pegar aquí la configuración web del proyecto de
 const EMU = LS.get('dj.emu') === '1';
 const FBC = EMU ? {apiKey:'demo-key', authDomain:'localhost', projectId:'demo-dj', appId:'demo'} : FB_CONFIG;
 const DOMINIO = '@directiva-joven.app';
-const COLS = ['jovenes','reuniones','eventos','caja','actas','tareas','visitas','aseo'], SING = ['cfg','directiva','promesas'];
+const COLS = ['jovenes','reuniones','eventos','caja','actas','tareas','visitas','aseo','semanas'], SING = ['cfg','directiva','promesas'];
 const SY = {fb:null, auth:null, db:null, gid:null, unsub:null, estado:'off', snap:{}, t:null, pend:false, adb:null, aready:false, q:{}, ro:false};
 const enLinea = () => SY.aready || !!syncInfo();
 try{ SY.snap = JSON.parse(LS.get('dj.snap') || '{}'); }catch(e){}

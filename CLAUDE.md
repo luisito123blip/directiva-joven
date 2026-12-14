@@ -8,6 +8,7 @@ dispositivo (clave `dj.datos`; movimientos en `D.caja` con `fondo` general|misio
 - `app.js` (vistas en `VIEWS`, rutas con hash), `styles.css`, `index.html`, `sw.js`, `manifest.webmanifest`, iconos.
 - Menú inferior con 5 módulos: Programación (`agenda`), Jóvenes, Cultos (`asistencia`), Visitas (`visitas`, datos en `D.visitas`), Finanzas (`caja`). Inicio y «Más» se abren desde la cabecera. Estados de joven: Nuevo/Activo/Inactivo (se migran Visitante/Alejado).
 - Orden de culto por defecto: Dirige, Himno, Especial, Peticiones, Ofrenda, Anuncio, Predica (`cfg.roles`; se migra el orden genérico anterior con `migrarRoles`). Tipo de culto por número de sábado en `cfg.tiposSab` (1.º misionero, 2.º pro-recepción, 3.º evangelístico, 4.º especial, 5.º sin culto). Turnos aceptan texto libre (pastores invitados). Vistas extra: `aseo` (`D.aseo`), `servicio` (registro de quién sirvió), `cumples` (.ics con recordatorios).
+- Semana juvenil (`semana`, datos en `D.semanas`): lema, versículo, año, días (por defecto martes, jueves, sábado y domingo), fecha opcional (`lunes` de esa semana). Al poner fecha, `sincSemana` crea/mueve los cultos (`eventos` con `semana` y `dia`).
 - Al publicar versión nueva: subir `APPV` en app.js, `?v=N` en index.html y sw.js, y caché `dj-vN` en sw.js.
 - Pruebas: `python3 -m http.server` + Playwright; botón «Probar con datos de ejemplo» en Inicio.
 
