@@ -1,7 +1,7 @@
 /* Directiva Joven — app para la directiva de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 1;
+const APPV = 2;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -131,13 +131,12 @@ function cumples(desde = 0, hasta = 7){
   return J().filter(j => j.nac).map(j => { const b = pd(j.nac); let n = new Date(t.getFullYear(), b.getMonth(), b.getDate()); if(n < t) n = new Date(t.getFullYear() + 1, b.getMonth(), b.getDate()); return {...j, prox:iso(n), en:Math.round((n - t) / 864e5), cumple:n.getFullYear() - b.getFullYear()}; })
     .filter(x => x.en >= desde && x.en <= hasta).sort((a, b) => a.en - b.en);
 }
-const saldo = () => vals(D.caja).reduce((s, m) => s + (m.tipo === 'in' ? 1 : -1) * (+m.monto || 0), 0);
 const proxEventos = () => vals(D.eventos).filter(e => e.fecha >= hoy()).sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
 const tareasPend = () => vals(D.tareas).filter(t => !t.hecho).sort((a, b) => (a.fecha || '9').localeCompare(b.fecha || '9'));
 
 /* ---------- Rutas ---------- */
 const NAV = [['inicio','Inicio','home'],['jovenes','Jóvenes','users'],['asistencia','Asistencia','check'],['agenda','Agenda','cal'],['mas','Más','more']];
-const SUB = {joven:'jovenes', reunion:'asistencia', evento:'agenda', caja:'mas', directiva:'mas', tareas:'mas', informe:'mas', ajustes:'mas', rol:'agenda'};
+const SUB = {joven:'jovenes', reunion:'asistencia', evento:'agenda', caja:'mas', misiones:'mas', directiva:'mas', tareas:'mas', informe:'mas', ajustes:'mas', rol:'agenda'};
 function route(){ const [r, id] = (location.hash.slice(1) || 'inicio').split('/'); return {r, id:id && decodeURIComponent(id)}; }
 const go = h => { location.hash = h; };
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
@@ -170,7 +169,7 @@ VIEWS.inicio = V => {
   <div class="grid g4" style="margin-bottom:12px">
     <button class="stat" onclick="go('jovenes')"><b>${act}</b><span>jóvenes activos</span></button>
     <button class="stat" onclick="go('asistencia')"><b>${prom}</b><span>asistencia promedio del mes</span></button>
-    <button class="stat" onclick="go('caja')"><b style="font-size:22px">${money(saldo())}</b><span>en caja</span></button>
+    <button class="stat" onclick="go('caja')"><b style="font-size:22px">${money(saldo())}</b><span>en caja · misiones ${money(saldo('misiones'))}</span></button>
     <button class="stat" onclick="go('tareas')"><b>${tareasPend().length}</b><span>tareas pendientes</span></button>
   </div>
   <div class="row" style="margin-bottom:14px"><button class="pri" id="nReu">${ic('check')} Tomar asistencia</button><button id="nInf">${ic('chart')} Informe del mes</button></div>
@@ -280,7 +279,7 @@ VIEWS.reunion = (V, id) => {
   ${js.length ? `<div class="att">${js.map(j => `<button data-j="${j.id}" class="${r.presentes.includes(j.id) ? 'on' : ''}">${av(j.nombre, 30)}<span>${esc(corto(j.id))}</span></button>`).join('')}</div>` : empty('users', 'No hay jóvenes registrados todavía.', '<button class="pri" onclick="editJoven()">Agregar joven</button>')}
   ${alej.length ? `<details style="margin-top:12px"><summary class="small mute">Mostrar alejados (${alej.length})</summary><div class="att" style="margin-top:8px">${alej.map(j => `<button data-j="${j.id}">${av(j.nombre, 30)}<span>${esc(corto(j.id))}</span></button>`).join('')}</div></details>` : ''}
   <h2>Ofrenda y notas</h2>
-  <label class="f"><span>Ofrenda recogida</span><input id="of" type="number" inputmode="decimal" value="${esc(r.ofrenda)}" placeholder="0"></label>
+  <div class="grid"><label class="f"><span>Ofrenda general</span><input id="of" type="number" inputmode="decimal" value="${esc(r.ofrenda)}" placeholder="0"></label><label class="f"><span>Ofrenda misionera</span><input id="om" type="number" inputmode="decimal" value="${esc(r.ofMis || '')}" placeholder="0"></label></div>
   <label class="f"><span>Notas</span><textarea id="nt" placeholder="Testimonios, peticiones, decisiones por Cristo…">${esc(r.notas || '')}</textarea></label>
   <div class="row"><button class="pri" id="ok">Guardar</button><button id="sh">${ic('share')} Compartir resumen</button><button id="edr">Editar datos</button><button class="bad" id="del">Borrar</button></div>`;
   head();
@@ -292,19 +291,20 @@ VIEWS.reunion = (V, id) => {
   $$('[data-v]', V).forEach(b => b.onclick = () => { r.visitas = Math.max(0, (+r.visitas || 0) + +b.dataset.v); $('#vis').textContent = r.visitas; save(); head(); });
   $('#nv').onclick = () => form('Visita nueva', [{k:'nombre', label:'Nombre', req:true}, {k:'tel', label:'Celular', type:'tel'}, {k:'nac', label:'Fecha de nacimiento', type:'date'}, {k:'invito', label:'¿Quién lo invitó?'}],
     {}, o => { const k = uid(); D.jovenes[k] = {nombre:o.nombre, tel:o.tel, nac:o.nac, estado:'Visitante', alta:r.fecha, notas:o.invito ? 'Invitado por ' + o.invito : ''}; r.presentes.push(k); toast('Visita registrada y marcada presente'); });
-  const keep = () => { r.ofrenda = $('#of').value === '' ? '' : +$('#of').value.replace(',', '.'); r.notas = $('#nt').value; };
+  const keep = () => { r.ofrenda = $('#of').value === '' ? '' : +$('#of').value.replace(',', '.'); r.ofMis = $('#om').value === '' ? '' : +$('#om').value.replace(',', '.'); r.notas = $('#nt').value; };
   $('#ok').onclick = () => {
     keep();
-    const mov = vals(D.caja).find(m => m.reunion === id);
-    if(r.ofrenda > 0){ if(mov){ D.caja[mov.id].monto = r.ofrenda; } else D.caja[uid()] = {fecha:r.fecha, tipo:'in', monto:r.ofrenda, cat:'Ofrenda', desc:'Ofrenda ' + (r.tipo || 'reunión').toLowerCase(), reunion:id}; }
-    else if(mov) delete D.caja[mov.id];
-    save(); toast('Guardado' + (r.ofrenda > 0 ? ' · ofrenda registrada en caja' : '')); go('asistencia');
+    const sync = (f, val, cat, txt) => { const mov = vals(D.caja).find(m => m.reunion === id && fondo(m) === f);
+      if(val > 0){ if(mov) Object.assign(D.caja[mov.id], {monto:val, fecha:r.fecha}); else D.caja[uid()] = {fecha:r.fecha, tipo:'in', monto:val, cat, fondo:f, desc:txt + ' ' + (r.tipo || 'reunión').toLowerCase(), reunion:id}; }
+      else if(mov) delete D.caja[mov.id]; };
+    sync('general', r.ofrenda, 'Ofrenda', 'Ofrenda'); sync('misiones', r.ofMis, 'Ofrenda misionera', 'Ofrenda misionera');
+    save(); toast('Guardado' + (r.ofrenda > 0 || r.ofMis > 0 ? ' · ofrendas registradas en contabilidad' : '')); go('asistencia');
   };
   $('#sh').onclick = () => { keep(); save();
     const nuevos = r.presentes.filter(k => D.jovenes[k]?.estado === 'Visitante' && D.jovenes[k]?.alta === r.fecha);
-    compartir('Resumen de la reunión', `*${D.cfg.grupo}* — ${r.tipo || 'Reunión'}\n📅 ${fFecha(r.fecha)}\n${r.tema ? '📖 Tema: ' + r.tema + '\n' : ''}${r.predica ? '🎤 Predicó: ' + r.predica + '\n' : ''}👥 Asistencia: ${r.presentes.length + (+r.visitas || 0)}${nuevos.length || r.visitas ? ` (visitas: ${nuevos.length + (+r.visitas || 0)})` : ''}\n${r.ofrenda > 0 ? '💰 Ofrenda: ' + money(r.ofrenda) + '\n' : ''}${r.notas ? '\n' + r.notas + '\n' : ''}\n¡Dios les bendiga! 🙌`); };
+    compartir('Resumen de la reunión', `*${D.cfg.grupo}* — ${r.tipo || 'Reunión'}\n📅 ${fFecha(r.fecha)}\n${r.tema ? '📖 Tema: ' + r.tema + '\n' : ''}${r.predica ? '🎤 Predicó: ' + r.predica + '\n' : ''}👥 Asistencia: ${r.presentes.length + (+r.visitas || 0)}${nuevos.length || r.visitas ? ` (visitas: ${nuevos.length + (+r.visitas || 0)})` : ''}\n${r.ofrenda > 0 ? '💰 Ofrenda: ' + money(r.ofrenda) + '\n' : ''}${r.ofMis > 0 ? '🌎 Ofrenda misionera: ' + money(r.ofMis) + '\n' : ''}${r.notas ? '\n' + r.notas + '\n' : ''}\n¡Dios les bendiga! 🙌`); };
   $('#edr').onclick = () => form('Editar reunión', [{k:'fecha', label:'Fecha', type:'date', req:true, half:true}, {k:'tipo', label:'Tipo', type:'select', opts:TIPOS, half:true}, {k:'tema', label:'Tema'}, {k:'predica', label:'¿Quién predicó?'}], r, o => Object.assign(r, o));
-  $('#del').onclick = () => confirmar('¿Borrar esta reunión?', () => { const m = vals(D.caja).find(m => m.reunion === id); if(m) delete D.caja[m.id]; delete D.reuniones[id]; save(); go('asistencia'); });
+  $('#del').onclick = () => confirmar('¿Borrar esta reunión?', () => { vals(D.caja).filter(m => m.reunion === id).forEach(m => delete D.caja[m.id]); delete D.reuniones[id]; save(); go('asistencia'); });
 };
 
 /* Agenda y rol de servicio */
@@ -418,7 +418,8 @@ VIEWS.rol = V => {
 /* Más */
 VIEWS.mas = V => {
   V.innerHTML = `<h1>Más</h1><div class="list">${[
-    ['caja','cash','Tesorería', `Saldo: ${money(saldo())}`],
+    ['caja','cash','Contabilidad', `Caja: ${money(saldo())} · Gastos de directiva · Presupuesto`],
+    ['misiones','star','Ofrendas misioneras', `Fondo misionero: ${money(saldo('misiones'))}`],
     ['directiva','users','Directiva y actas', 'Cargos, reuniones y acuerdos'],
     ['tareas','tasks','Tareas', `${tareasPend().length} pendientes`],
     ['informe','chart','Informe mensual', 'Para el pastor, listo para enviar'],
@@ -427,39 +428,153 @@ VIEWS.mas = V => {
   <p class="small mute" style="text-align:center">Directiva Joven · v${APPV}<br>Tus datos se guardan solo en este dispositivo.</p>`;
 };
 
-/* Tesorería */
-const CIN = ['Ofrenda','Venta / pro-fondos','Donación','Cuota','Otro ingreso'], COUT = ['Refrigerio','Materiales','Transporte','Decoración','Ayuda social','Evento','Otro gasto'];
-let fC = hoy().slice(0, 7);
-VIEWS.caja = V => {
-  const ms = vals(D.caja).sort((a, b) => b.fecha.localeCompare(a.fecha) || 0);
-  const meses = [...new Set([hoy().slice(0, 7), ...ms.map(m => m.fecha.slice(0, 7))])].sort().reverse();
-  const l = ms.filter(m => fC === 'todo' || m.fecha.startsWith(fC));
-  const ing = l.filter(m => m.tipo === 'in').reduce((s, m) => s + +m.monto, 0), gas = l.filter(m => m.tipo === 'out').reduce((s, m) => s + +m.monto, 0);
-  V.innerHTML = `<button class="sm" onclick="go('mas')">${ic('back')} Más</button>
-  <h1 style="margin-top:12px">Tesorería</h1>
-  <div class="stat" style="margin-bottom:10px;cursor:default"><span>Saldo en caja</span><b style="color:${saldo() < 0 ? 'var(--bad)' : 'inherit'}">${money(saldo())}</b></div>
-  <select id="mes" style="margin-bottom:10px">${meses.map(m => `<option value="${m}" ${m === fC ? 'selected' : ''}>${MES[+m.slice(5) - 1]} ${m.slice(0, 4)}</option>`).join('')}<option value="todo" ${fC === 'todo' ? 'selected' : ''}>Todo</option></select>
-  <div class="grid" style="margin-bottom:12px"><div class="stat" style="cursor:default"><span>Ingresos</span><b class="amt in" style="font-size:20px">${money(ing)}</b></div><div class="stat" style="cursor:default"><span>Gastos</span><b class="amt out" style="font-size:20px">${money(gas)}</b></div></div>
-  <div class="row" style="margin-bottom:12px"><button class="pri" data-t="in">${ic('plus')} Ingreso</button><button data-t="out">${ic('plus')} Gasto</button><button id="rep">${ic('share')} Reporte</button></div>
-  ${l.length ? `<div class="list">${l.map(m => `<div class="item" data-m="${m.id}"><div class="tx"><b>${esc(m.desc || m.cat)}</b><span>${fCorta(m.fecha)} · ${esc(m.cat)}${m.resp ? ' · ' + esc(m.resp) : ''}</span></div><span class="amt ${m.tipo}">${m.tipo === 'in' ? '+' : '−'}${money(m.monto)}</span></div>`).join('')}</div>` : empty('cash', 'No hay movimientos en este período.')}`;
-  $('#mes').onchange = e => { fC = e.target.value; VIEWS.caja(V); };
-  $$('[data-t]', V).forEach(b => b.onclick = () => editMov(null, b.dataset.t));
-  $$('[data-m]', V).forEach(b => b.onclick = () => editMov(b.dataset.m));
-  $('#rep').onclick = () => {
-    const cat = {}; l.forEach(m => { const k = (m.tipo === 'in' ? '➕ ' : '➖ ') + m.cat; cat[k] = (cat[k] || 0) + +m.monto; });
-    compartir('Reporte de tesorería', `*${D.cfg.grupo}* — Reporte de tesorería\n🗓️ ${fC === 'todo' ? 'Todo el historial' : MES[+fC.slice(5) - 1] + ' ' + fC.slice(0, 4)}\n\nIngresos: ${money(ing)}\nGastos: ${money(gas)}\nDiferencia: ${money(ing - gas)}\n\n${Object.entries(cat).map(([k, v]) => `${k}: ${money(v)}`).join('\n')}\n\n💰 *Saldo actual en caja: ${money(saldo())}*`);
-  };
+/* Contabilidad: dos fondos (General y Misiones), libro diario, estado mensual, gastos de directiva y presupuesto */
+const FONDOS = {general:'Caja general', misiones:'Fondo misionero'};
+const CAT = {
+  general:{in:['Ofrenda','Venta / pro-fondos','Donación','Cuota','Otro ingreso'], out:['Gastos de directiva','Refrigerio','Materiales','Transporte','Decoración','Ayuda social','Evento','Otro gasto']},
+  misiones:{in:['Ofrenda misionera','Promesa misionera','Actividad misionera','Otro ingreso misionero'], out:['Envío a misiones','Apoyo a misionero','Viaje misionero','Otro gasto misionero']}
 };
-function editMov(id, tipo){
-  const m = id ? D.caja[id] : {tipo, fecha:hoy(), cat:tipo === 'in' ? CIN[0] : COUT[0]};
-  form(id ? 'Editar movimiento' : (m.tipo === 'in' ? 'Nuevo ingreso' : 'Nuevo gasto'), [
+const fondo = m => m.fondo || 'general';
+const cuenta = m => !(m.tipo === 'out' && m.reemb === 'pendiente'); // un gasto por reembolsar aún no sale de caja
+const signo = m => (m.tipo === 'in' ? 1 : -1) * (+m.monto || 0);
+const movs = f => vals(D.caja).filter(m => fondo(m) === f);
+const ef = m => (m.tipo === 'out' && m.reemb === 'hecho' && m.freemb) ? m.freemb : m.fecha; // fecha en que el dinero sale de caja
+const saldoAl = (f, antes) => movs(f).filter(m => cuenta(m) && (!antes || ef(m) < antes)).reduce((s, m) => s + signo(m), 0);
+const saldo = (f = 'general') => saldoAl(f);
+const porReemb = () => vals(D.caja).filter(m => m.tipo === 'out' && m.reemb === 'pendiente');
+const mesTxt = m => m === 'todo' ? 'Todo el historial' : MES[+m.slice(5) - 1][0].toUpperCase() + MES[+m.slice(5) - 1].slice(1) + ' ' + m.slice(0, 4);
+function estado(f, m){
+  const inM = d => m === 'todo' || d.startsWith(m);
+  const l = movs(f).filter(x => cuenta(x) ? inM(ef(x)) : inM(x.fecha));
+  const ini = m === 'todo' ? 0 : saldoAl(f, m + '-01');
+  const ing = {}, gas = {}; let ti = 0, tg = 0, pend = 0;
+  l.forEach(x => { const v = +x.monto || 0;
+    if(x.tipo === 'in'){ ing[x.cat] = (ing[x.cat] || 0) + v; ti += v; }
+    else if(!cuenta(x)) pend += v;
+    else { const k = x.cat + (x.reemb === 'hecho' && x.freemb && !inM(x.fecha) ? ' (reembolso)' : ''); gas[k] = (gas[k] || 0) + v; tg += v; } });
+  return {ini, ing, gas, ti, tg, pend, fin:ini + ti - tg, l};
+}
+function estadoTexto(m){
+  const b = f => { const e = estado(f, m); return `*${FONDOS[f].toUpperCase()}*\n${m !== 'todo' ? `Saldo inicial: ${money(e.ini)}\n` : ''}\n➕ Ingresos: ${money(e.ti)}\n${Object.entries(e.ing).map(([k, v]) => `   • ${k}: ${money(v)}`).join('\n') || '   —'}\n\n➖ Gastos: ${money(e.tg)}\n${Object.entries(e.gas).filter(([, v]) => v).map(([k, v]) => `   • ${k}: ${money(v)}`).join('\n') || '   —'}\n${e.pend ? `\n⏳ Por reembolsar: ${money(e.pend)}\n` : ''}\n💰 *Saldo ${m === 'todo' ? 'actual' : 'final'}: ${money(e.fin)}*`; };
+  const deudas = porReemb();
+  return `*${D.cfg.grupo}${D.cfg.iglesia ? ' — ' + D.cfg.iglesia : ''}*\n📒 Estado financiero · ${mesTxt(m)}\n\n${b('general')}\n\n${b('misiones')}${deudas.length ? `\n\n*Cuentas por pagar (reembolsos a la directiva)*\n${deudas.map(x => `• ${x.pagadoPor ? jn(x.pagadoPor) : 'Sin nombre'}: ${money(x.monto)} — ${x.desc || x.cat} (${fCorta(x.fecha)})`).join('\n')}` : ''}${D.directiva['Tesorero(a)'] ? `\n\nTesorería: ${jn(D.directiva['Tesorero(a)'])}` : ''}`;
+}
+const movItem = (m, sal) => `<div class="item" data-m="${m.id}"><div class="tx"><b>${esc(m.desc || m.cat)}</b><span>${fCorta(m.fecha)} · ${esc(m.cat)}${m.joven ? ' · ' + esc(jn(m.joven)) : ''}${m.pagadoPor ? ' · pagó ' + esc(jn(m.pagadoPor)) : ''}${m.comp ? ' · comp. ' + esc(m.comp) : ''}${m.reemb === 'pendiente' ? ' · <b style="display:inline;color:var(--warn)">por reembolsar</b>' : m.reemb === 'hecho' ? ' · reembolsado' : ''}</span></div><div style="text-align:right"><span class="amt ${m.tipo}">${m.tipo === 'in' ? '+' : '−'}${money(m.monto)}</span>${sal != null ? `<div class="tag">${money(sal)}</div>` : ''}</div></div>`;
+let fC = hoy().slice(0, 7), fF = 'general', fT = 'resumen';
+VIEWS.caja = V => {
+  const meses = [...new Set([hoy().slice(0, 7), ...vals(D.caja).map(m => m.fecha.slice(0, 7))])].sort().reverse();
+  const e = estado(fF, fC), deudas = porReemb();
+  V.innerHTML = `<button class="sm" onclick="go('mas')">${ic('back')} Más</button>
+  <h1 style="margin-top:12px">Contabilidad</h1>
+  <div class="grid" style="margin-bottom:10px">${Object.entries(FONDOS).map(([k, n]) => `<button class="stat" data-f="${k}" style="${fF === k ? 'border-color:var(--pri2);outline:2px solid var(--pri2)' : ''}"><span>${n}</span><b style="font-size:21px;color:${saldo(k) < 0 ? 'var(--bad)' : 'inherit'}">${money(saldo(k))}</b></button>`).join('')}</div>
+  ${deudas.length ? `<div class="card small" style="border-color:var(--warn)">⏳ Hay ${money(deudas.reduce((s, x) => s + +x.monto, 0))} por reembolsar a miembros de la directiva. <a href="#" id="vd">Ver</a></div>` : ''}
+  <div class="row" style="margin-bottom:10px"><button class="pri" data-t="in">${ic('plus')} Ingreso</button><button data-t="out">${ic('plus')} Gasto</button><select id="mes" style="width:auto;flex:1;min-width:140px">${meses.map(m => `<option value="${m}" ${m === fC ? 'selected' : ''}>${mesTxt(m)}</option>`).join('')}<option value="todo" ${fC === 'todo' ? 'selected' : ''}>Todo</option></select></div>
+  <div class="tabs">${[['resumen','Resumen'],['diario','Libro diario'],['directiva','Gastos de directiva'],['presu','Presupuesto']].map(([k, t]) => `<button class="${fT === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
+  <div id="ct"></div>`;
+  $$('[data-f]', V).forEach(b => b.onclick = () => { fF = b.dataset.f; VIEWS.caja(V); });
+  $$('[data-tab]', V).forEach(b => b.onclick = () => { fT = b.dataset.tab; VIEWS.caja(V); });
+  $$('[data-t]', V).forEach(b => b.onclick = () => editMov(null, b.dataset.t, fF));
+  $('#mes').onchange = ev => { fC = ev.target.value; VIEWS.caja(V); };
+  const vd = $('#vd'); if(vd) vd.onclick = ev => { ev.preventDefault(); fT = 'directiva'; fF = 'general'; VIEWS.caja(V); };
+  const C = $('#ct');
+  if(fT === 'resumen'){
+    const rows = (o, cls) => Object.entries(o).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="row" style="justify-content:space-between;padding:4px 0"><span>${esc(k)}</span><span class="amt ${cls}">${money(v)}</span></div>`).join('') || '<p class="mute small" style="margin:4px 0">Sin movimientos.</p>';
+    C.innerHTML = `<div class="card"><h3>${FONDOS[fF]} · ${mesTxt(fC)}</h3>
+      ${fC !== 'todo' ? `<div class="row" style="justify-content:space-between;margin-top:10px"><span class="mute">Saldo inicial</span><b>${money(e.ini)}</b></div>` : ''}
+      <h3 style="margin-top:14px;color:var(--ok)">Ingresos · ${money(e.ti)}</h3>${rows(e.ing, 'in')}
+      <h3 style="margin-top:14px;color:var(--bad)">Gastos · ${money(e.tg)}</h3>${rows(e.gas, 'out')}
+      ${e.pend ? `<div class="row" style="justify-content:space-between;margin-top:10px"><span style="color:var(--warn)">Por reembolsar (aún no sale de caja)</span><b>${money(e.pend)}</b></div>` : ''}
+      <div class="row" style="justify-content:space-between;margin-top:14px;padding-top:10px;border-top:1px solid var(--line)"><b>Saldo ${fC === 'todo' ? 'actual' : 'final'}</b><b style="font-size:20px">${money(e.fin)}</b></div></div>
+      <div class="row"><button id="sh">${ic('share')} Compartir estado financiero</button><button id="pr">Imprimir / PDF</button></div>`;
+    $('#sh').onclick = () => compartir('Estado financiero', estadoTexto(fC));
+    $('#pr').onclick = () => imprimir('Estado financiero ' + mesTxt(fC), estadoTexto(fC));
+  } else if(fT === 'diario'){
+    const l = [...e.l].sort((a, b) => ef(a).localeCompare(ef(b))); let s = e.ini;
+    const it = l.map(m => { if(cuenta(m)) s += signo(m); return movItem(m, cuenta(m) ? s : null); }).reverse();
+    C.innerHTML = l.length ? `<p class="small mute">Más recientes arriba. Debajo de cada monto, el saldo después del movimiento.${fC !== 'todo' ? ' Saldo inicial del mes: ' + money(e.ini) + '.' : ''}</p><div class="list">${it.join('')}</div>` : empty('cash', 'No hay movimientos en este período.');
+  } else if(fT === 'directiva'){
+    const g = vals(D.caja).filter(m => m.tipo === 'out' && (m.cat === 'Gastos de directiva' || m.pagadoPor) && (fC === 'todo' || m.fecha.startsWith(fC) || m.reemb === 'pendiente')).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const porP = {}; deudas.forEach(x => { const k = x.pagadoPor || ''; porP[k] = (porP[k] || 0) + +x.monto; });
+    C.innerHTML = `<p class="small mute">Gastos hechos por la directiva. Si alguien pagó de su bolsillo, márcalo «por reembolsar»: no se descuenta de la caja hasta que se le devuelva el dinero.</p>
+      ${Object.keys(porP).length ? `<h2>Cuentas por pagar</h2><div class="list">${Object.entries(porP).map(([k, v]) => `<div class="item" style="cursor:default">${av(jn(k) || '?')}<div class="tx"><b>${esc(jn(k) || 'Sin nombre')}</b><span>Se le debe ${money(v)}</span></div><button class="sm pri" data-rb="${esc(k)}">Reembolsar</button></div>`).join('')}</div>` : ''}
+      <button class="pri" id="ng" style="margin:6px 0 12px">${ic('plus')} Gasto de directiva</button>
+      ${g.length ? `<div class="list">${g.map(m => movItem(m)).join('')}</div>` : empty('cash', 'No hay gastos de directiva en este período.')}`;
+    $('#ng').onclick = () => editMov(null, 'out', 'general', {cat:'Gastos de directiva'});
+    $$('[data-rb]', C).forEach(b => b.onclick = () => { const k = b.dataset.rb, l = deudas.filter(x => (x.pagadoPor || '') === k), tot = l.reduce((s, x) => s + +x.monto, 0);
+      confirmar(`¿Reembolsar ${money(tot)} a ${jn(k) || 'esta persona'}?`, () => { l.forEach(x => { D.caja[x.id].reemb = 'hecho'; D.caja[x.id].freemb = hoy(); }); save(); toast('Reembolso registrado'); render(); }, 'Reembolsar'); });
+  } else {
+    const P = D.cfg.presu || {}, m = fC === 'todo' ? hoy().slice(0, 7) : fC, cats = CAT.general.out;
+    const gm = {}; vals(D.caja).filter(x => fondo(x) === 'general' && x.tipo === 'out' && x.fecha.startsWith(m)).forEach(x => gm[x.cat] = (gm[x.cat] || 0) + +x.monto);
+    const tp = cats.reduce((s, c) => s + (+P[c] || 0), 0), tg = cats.reduce((s, c) => s + (gm[c] || 0), 0);
+    C.innerHTML = `<p class="small mute">Presupuesto mensual de gastos de la caja general · ${mesTxt(m)}</p>
+      ${tp ? `<div class="card">${[...cats.filter(c => P[c] || gm[c]), 'TOTAL'].map(c => { const p = c === 'TOTAL' ? tp : +P[c] || 0, g = c === 'TOTAL' ? tg : gm[c] || 0, pc = p ? Math.min(100, g / p * 100) : 100; return `<div style="margin:10px 0"><div class="row" style="justify-content:space-between"><span>${c === 'TOTAL' ? '<b>Total</b>' : esc(c)}</span><span class="small">${money(g)} de ${money(p)}</span></div><div class="bar"><i style="width:${pc}%;background:${g > p ? 'var(--bad)' : pc > 80 ? 'var(--warn)' : 'var(--ok)'}"></i></div></div>`; }).join('')}</div>` : empty('chart', 'Aún no hay presupuesto. Define cuánto pueden gastar al mes en cada categoría.')}
+      <button class="pri" id="ep">Editar presupuesto</button>`;
+    $('#ep').onclick = () => form('Presupuesto mensual', cats.map(c => ({k:c, label:c, type:'number', half:true})), P, o => { D.cfg.presu = Object.fromEntries(Object.entries(o).filter(([, v]) => +v > 0)); });
+  }
+  $$('[data-m]', V).forEach(b => b.onclick = () => editMov(b.dataset.m));
+};
+function editMov(id, tipo, f = 'general', pre = {}){
+  const m = id ? D.caja[id] : {tipo, fondo:f, fecha:hoy(), cat:CAT[f][tipo][0], reemb:'', ...pre};
+  const F = fondo(m), out = m.tipo === 'out';
+  const dir = [...new Set(Object.values(D.directiva))].filter(k => D.jovenes[k]);
+  const pers = [...dir, ...J().map(j => j.id).filter(k => !dir.includes(k))].map(k => [k, jn(k) + (dir.includes(k) ? ' (directiva)' : '')]);
+  form(id ? 'Editar movimiento' : (out ? 'Nuevo gasto' : 'Nuevo ingreso') + ' · ' + FONDOS[F], [
     {k:'monto', label:'Monto', type:'number', req:true, half:true},
     {k:'fecha', label:'Fecha', type:'date', req:true, half:true},
-    {k:'cat', label:'Categoría', type:'select', opts:m.tipo === 'in' ? CIN : COUT},
-    {k:'desc', label:'Descripción', ph:m.tipo === 'in' ? 'Ej.: Venta de empanadas' : 'Ej.: Gaseosas para la vigilia'},
-    {k:'resp', label:m.tipo === 'in' ? 'Recibido por' : 'Pagado por / comprobante'}
-  ], m, o => { if(!(o.monto > 0)){ toast('El monto debe ser mayor que cero'); return; } const k = id || uid(); D.caja[k] = {...(D.caja[k] || {}), ...o, tipo:m.tipo}; }, id ? () => delete D.caja[id] : null);
+    {k:'fondo', label:'Fondo', type:'select', opts:Object.entries(FONDOS), half:true},
+    {k:'cat', label:'Categoría', type:'select', opts:[...CAT.general[m.tipo], ...CAT.misiones[m.tipo]], half:true},
+    {k:'desc', label:'Descripción', ph:out ? 'Ej.: Pasajes para la convención' : 'Ej.: Venta de empanadas'},
+    ...(out ? [
+      {k:'pagadoPor', label:'¿Quién hizo el gasto?', type:'select', opts:[['', '— Tesorería —'], ...pers]},
+      {k:'reemb', label:'¿Cómo se pagó?', type:'select', opts:[['', 'De la caja'], ['pendiente', 'Lo pagó de su bolsillo: por reembolsar'], ['hecho', 'Ya se le reembolsó']]},
+      {k:'comp', label:'N.º de factura o comprobante', half:true},
+      {k:'aprob', label:'Aprobado por', half:true}
+    ] : [
+      {k:'joven', label:'¿Quién lo dio? (opcional)', type:'select', opts:[['', '— General / anónimo —'], ...J().map(j => [j.id, j.nombre])]},
+      {k:'resp', label:'Recibido por'}
+    ])
+  ], m, o => {
+    if(!(o.monto > 0)){ toast('El monto debe ser mayor que cero'); return; }
+    if(CAT.misiones[m.tipo].includes(o.cat)) o.fondo = 'misiones'; else if(o.fondo === 'misiones' && CAT.general[m.tipo].includes(o.cat)) o.cat = CAT.misiones[m.tipo][0];
+    if(o.reemb === 'hecho' && !m.freemb) o.freemb = hoy();
+    const k = id || uid(); D.caja[k] = {...(D.caja[k] || {}), ...o, tipo:m.tipo};
+  }, id ? () => delete D.caja[id] : null);
 }
+
+/* Ofrendas misioneras */
+VIEWS.misiones = V => {
+  const m = hoy().slice(0, 7), ms = movs('misiones');
+  const mesIn = ms.filter(x => x.tipo === 'in' && x.fecha.startsWith(m)).reduce((s, x) => s + +x.monto, 0);
+  const anio = ms.filter(x => x.tipo === 'in' && x.fecha.startsWith(m.slice(0, 4))).reduce((s, x) => s + +x.monto, 0);
+  const env = ms.filter(x => x.tipo === 'out' && x.fecha.startsWith(m.slice(0, 4))).reduce((s, x) => s + +x.monto, 0);
+  const meta = +D.cfg.metaMis || 0, metaA = +D.cfg.metaMisA || 0, prom = D.promesas || {};
+  const dio = k => ms.filter(x => x.tipo === 'in' && x.joven === k && x.fecha.startsWith(m)).reduce((s, x) => s + +x.monto, 0);
+  const pj = J().filter(j => +prom[j.id] > 0);
+  const recientes = [...ms].sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 15);
+  V.innerHTML = `<button class="sm" onclick="go('mas')">${ic('back')} Más</button>
+  <h1 style="margin-top:12px">Ofrendas misioneras</h1>
+  <div class="card" style="background:linear-gradient(135deg,#0e7490,#6d28d9);color:#fff;border:0"><span style="opacity:.85">Fondo misionero</span><b style="display:block;font-size:30px">${money(saldo('misiones'))}</b><span class="small" style="opacity:.85">Recogido en ${m.slice(0, 4)}: ${money(anio)} · Enviado: ${money(env)}</span></div>
+  ${meta ? `<div class="card"><div class="row" style="justify-content:space-between"><b>Meta de ${MES[+m.slice(5) - 1]}</b><span>${money(mesIn)} de ${money(meta)}</span></div><div class="bar" style="margin-top:8px;height:12px"><i style="width:${Math.min(100, mesIn / meta * 100)}%;background:var(--ok)"></i></div>${metaA ? `<div class="row" style="justify-content:space-between;margin-top:12px"><b>Meta del año</b><span>${money(anio)} de ${money(metaA)}</span></div><div class="bar" style="margin-top:8px;height:12px"><i style="width:${Math.min(100, anio / metaA * 100)}%"></i></div>` : ''}</div>` : ''}
+  <div class="row" style="margin-bottom:12px"><button class="pri" id="ap">${ic('plus')} Registrar ofrenda</button><button id="en">Envío a misiones</button><button id="mt">Metas y promesas</button><button id="rp">${ic('share')} Reporte</button></div>
+  ${pj.length ? `<h2>Promesas de fe de ${MES[+m.slice(5) - 1]}</h2><div class="list">${pj.map(j => { const d = dio(j.id), p = +prom[j.id]; return `<div class="item" data-ap="${j.id}">${av(j.nombre)}<div class="tx"><b>${esc(j.nombre)}</b><span>Promesa ${money(p)} · ha dado ${money(d)}</span><div class="bar" style="margin-top:4px"><i style="width:${Math.min(100, d / p * 100)}%;background:${d >= p ? 'var(--ok)' : 'var(--pri2)'}"></i></div></div>${d >= p ? '<span class="pill ok">Cumplida</span>' : '<span class="pill warn">Pendiente</span>'}</div>`; }).join('')}</div>` : ''}
+  <h2>Movimientos recientes</h2>
+  ${recientes.length ? `<div class="list">${recientes.map(x => movItem(x)).join('')}</div>` : empty('star', 'Aún no hay ofrendas misioneras. Regístralas aquí o en la asistencia de cada culto.')}`;
+  $('#ap').onclick = () => editMov(null, 'in', 'misiones');
+  $('#en').onclick = () => editMov(null, 'out', 'misiones');
+  $$('[data-ap]', V).forEach(b => b.onclick = () => editMov(null, 'in', 'misiones', {cat:'Promesa misionera', joven:b.dataset.ap}));
+  $$('[data-m]', V).forEach(b => b.onclick = () => editMov(b.dataset.m));
+  $('#mt').onclick = () => {
+    const js = J().filter(j => j.estado !== 'Alejado');
+    form('Metas y promesas misioneras', [
+      {k:'metaMis', label:'Meta mensual', type:'number', half:true}, {k:'metaMisA', label:'Meta anual', type:'number', half:true},
+      ...js.map(j => ({k:'p_' + j.id, label:'Promesa mensual de ' + j.nombre, type:'number', half:true}))
+    ], {metaMis:D.cfg.metaMis || '', metaMisA:D.cfg.metaMisA || '', ...Object.fromEntries(Object.entries(prom).map(([k, v]) => ['p_' + k, v]))}, o => {
+      D.cfg.metaMis = +o.metaMis || 0; D.cfg.metaMisA = +o.metaMisA || 0;
+      D.promesas = Object.fromEntries(js.map(j => [j.id, +o['p_' + j.id] || 0]).filter(([, v]) => v > 0));
+    });
+  };
+  $('#rp').onclick = () => compartir('Reporte misionero', `*${D.cfg.grupo}* — Ofrendas misioneras 🌎\n🗓️ ${mesTxt(m)}\n\nRecogido este mes: ${money(mesIn)}${meta ? ` de ${money(meta)} (${Math.round(mesIn / meta * 100)}%)` : ''}\nRecogido en ${m.slice(0, 4)}: ${money(anio)}${metaA ? ` de ${money(metaA)}` : ''}\nEnviado a misiones en ${m.slice(0, 4)}: ${money(env)}\n\n💰 *Fondo misionero: ${money(saldo('misiones'))}*${pj.length ? `\n\nPromesas cumplidas este mes: ${pj.filter(j => dio(j.id) >= +prom[j.id]).length} de ${pj.length}` : ''}\n\n«Id por todo el mundo y predicad el evangelio a toda criatura» (Marcos 16:15) 🙏`);
+};
 
 /* Directiva, actas */
 VIEWS.directiva = V => {
@@ -560,7 +675,7 @@ function informe(m){
   const nuevos = J().filter(j => (j.alta || '').startsWith(m));
   const visitasAnon = rs.reduce((s, r) => s + (+r.visitas || 0), 0);
   const baut = J().filter(j => (j.fbau || '').startsWith(m));
-  const cj = vals(D.caja).filter(x => x.fecha.startsWith(m)), ing = cj.filter(x => x.tipo === 'in').reduce((s, x) => s + +x.monto, 0), gas = cj.filter(x => x.tipo === 'out').reduce((s, x) => s + +x.monto, 0);
+  const eg = estado('general', m), em = estado('misiones', m), dr = (eg.gas['Gastos de directiva'] || 0) + (eg.gas['Gastos de directiva (reembolso)'] || 0), pend = porReemb().reduce((s, x) => s + +x.monto, 0);
   const ev = vals(D.eventos).filter(e => e.fecha.startsWith(m) && e.tipo !== 'Culto de jóvenes').sort((a, b) => a.fecha.localeCompare(b.fecha));
   const ries = enRiesgo(), act = J().filter(j => j.estado !== 'Alejado').length;
   const top = J().map(j => ({j, n:rs.filter(r => (r.presentes || []).includes(j.id)).length})).filter(x => rs.length && x.n === rs.length);
@@ -580,10 +695,16 @@ function informe(m){
 *3. Actividades*
 ${ev.length ? ev.map(e => `• ${fCorta(e.fecha)}: ${e.titulo}`).join('\n') : '• Cultos regulares'}${rs.filter(r => r.tema).length ? '\n\nTemas predicados:\n' + rs.filter(r => r.tema).map(r => `• ${fCorta(r.fecha)}: ${r.tema}${r.predica ? ' (' + r.predica + ')' : ''}`).join('\n') : ''}
 
-*4. Tesorería*
-• Ingresos: ${money(ing)}
-• Gastos: ${money(gas)}
-• Saldo en caja: ${money(saldo())}
+*4. Tesorería (caja general)*
+• Saldo inicial: ${money(eg.ini)}
+• Ingresos: ${money(eg.ti)}
+• Gastos: ${money(eg.tg)}${dr ? `\n• De ellos, gastos de directiva: ${money(dr)}` : ''}
+• Saldo final: ${money(eg.fin)}${pend ? `\n• Por reembolsar a la directiva: ${money(pend)}` : ''}
+
+*5. Ofrendas misioneras*
+• Recogido: ${money(em.ti)}${D.cfg.metaMis ? ` (meta ${money(D.cfg.metaMis)})` : ''}
+• Enviado a misiones: ${money(em.tg)}
+• Fondo misionero: ${money(em.fin)}
 
 Atentamente,
 Directiva de ${D.cfg.grupo}${D.directiva[D.cfg.cargos[0]] ? '\n' + jn(D.directiva[D.cfg.cargos[0]]) + ' — ' + D.cfg.cargos[0] : ''}`;
@@ -647,7 +768,14 @@ function demo(){
     const id = uid() + w; D.reuniones[id] = {fecha:iso(d), tipo:'Culto de jóvenes', tema:['Firmes en la fe','El Dios único','Jóvenes de oración','La santidad','Nacer del agua y del Espíritu','El fruto del Espíritu','Ser luz','Fieles en lo poco'][w - 1], predica:nombres[w], presentes:pres, visitas:w % 3, ofrenda:40 + w * 5};
     D.caja[uid()] = {fecha:iso(d), tipo:'in', monto:40 + w * 5, cat:'Ofrenda', desc:'Ofrenda culto de jóvenes', reunion:id};
   }
-  D.caja[uid()] = {fecha:hoy(), tipo:'out', monto:35, cat:'Refrigerio', desc:'Refrigerio vigilia', resp:'Tesorería'};
+  D.caja[uid()] = {fecha:hoy(), tipo:'out', monto:35, cat:'Refrigerio', desc:'Refrigerio vigilia'};
+  D.caja[uid()] = {fecha:hoy(), tipo:'out', monto:60, cat:'Gastos de directiva', desc:'Pasajes reunión de líderes', pagadoPor:ids[0], reemb:'pendiente', comp:'0012'};
+  D.caja[uid()] = {fecha:hoy(), tipo:'out', monto:25, cat:'Gastos de directiva', desc:'Papelería para actas', pagadoPor:ids[3], comp:'A-88'};
+  D.cfg.metaMis = 200; D.cfg.metaMisA = 2400; D.promesas = {[ids[0]]:20, [ids[1]]:15, [ids[5]]:10, [ids[6]]:20};
+  D.caja[uid()] = {fecha:hoy(), tipo:'in', monto:20, cat:'Promesa misionera', fondo:'misiones', desc:'Promesa de fe', joven:ids[0]};
+  D.caja[uid()] = {fecha:hoy(), tipo:'in', monto:5, cat:'Promesa misionera', fondo:'misiones', desc:'Promesa de fe', joven:ids[1]};
+  D.caja[uid()] = {fecha:iso(new Date(t.getFullYear(), t.getMonth() - 1, 15)), tipo:'out', monto:150, cat:'Envío a misiones', fondo:'misiones', desc:'Envío a la obra misionera'};
+  D.caja[uid()] = {fecha:iso(new Date(t.getFullYear(), t.getMonth() - 1, 8)), tipo:'in', monto:310, cat:'Ofrenda misionera', fondo:'misiones', desc:'Domingo misionero'};
   D.caja[uid()] = {fecha:hoy(), tipo:'in', monto:120, cat:'Venta / pro-fondos', desc:'Venta de empanadas'};
   D.directiva = {'Presidente':ids[0], 'Vicepresidente':ids[1], 'Secretario(a)':ids[3], 'Tesorero(a)':ids[5], 'Vocal':ids[6]};
   const n2 = new Date(t); n2.setDate(t.getDate() + 6);

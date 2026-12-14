@@ -2,7 +2,7 @@
 
 App web (PWA) en español para la directiva de jóvenes de una iglesia: jóvenes, asistencia, agenda,
 rol de servicio automático, tesorería, actas, tareas e informe mensual. Datos en localStorage del
-dispositivo (clave `dj.datos`), respaldo en archivo JSON desde Ajustes.
+dispositivo (clave `dj.datos`; movimientos en `D.caja` con `fondo` general|misiones y `reemb` para gastos por reembolsar), respaldo en archivo JSON desde Ajustes.
 
 - Solo en GitHub (no publicar en Netlify).
 - `app.js` (vistas en `VIEWS`, rutas con hash), `styles.css`, `index.html`, `sw.js`, `manifest.webmanifest`, iconos.
