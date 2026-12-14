@@ -81,3 +81,5 @@ pre.share{white-space:pre-wrap;font:14px/1.45 var(--sans);background:var(--bg);b
 .task .t{flex:1;cursor:pointer}
 @media print{.top,nav.bot,.fab,.noprint{display:none!important}body{padding:0;background:#fff;color:#000}.card{box-shadow:none;border:1px solid #ccc}}
 [hidden]{display:none!important}
+.sdot{width:12px;height:12px;border-radius:50%;background:transparent;flex:none}
+.sdot.ok{background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.3)}.sdot.pend{background:#fbbf24}.sdot.offline{background:#cbd5e1}.sdot.error,.sdot.login{background:#f87171;box-shadow:0 0 0 3px rgba(248,113,113,.35)}
