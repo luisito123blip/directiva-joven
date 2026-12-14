@@ -1,5 +1,5 @@
-const V = 'dj-v8';
-const SHELL = ['./', 'index.html', 'app.js?v=8', 'styles.css?v=8', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'fb.js?v=8'];
+const V = 'dj-v10';
+const SHELL = ['./', 'index.html', 'app.js?v=10', 'styles.css?v=10', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'fb.js?v=10'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {
