@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 15;
+const APPV = 16;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -841,7 +841,7 @@ VIEWS.semana = (V, sid) => {
 
 /* Aseo de los sábados */
 const sabados = (a, b) => { const r = []; const d = pd(a); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7)); for(; iso(d) <= b; d.setDate(d.getDate() + 7)) r.push(iso(d)); return r; };
-const aseoJ = () => J().filter(j => j.estado !== 'Inactivo' && !j.sinAseo);
+const aseoJ = () => J().filter(j => j.estado !== 'Inactivo' && j.bautizado && !j.sinAseo); // los simpatizantes no hacen aseo; los bautizados sí, aunque no sean llenos
 const aseoTexto = a => `🧹 *${fFecha(a.fecha)}*: ${(a.personas || []).map(jn).join(', ') || '—'}${a.area ? ' (' + a.area + ')' : ''}`;
 function editAseo(id, pre = {}){
   const a = id ? D.aseo[id] : {fecha:sabados(hoy(), iso(new Date(Date.now() + 8 * 864e5)))[0], personas:[], ...pre};
@@ -872,7 +872,7 @@ VIEWS.aseo = V => {
     const t = new Date(), a0 = hoy(), b0 = iso(new Date(t.getFullYear(), t.getMonth() + 2, 0));
     $('#agen').innerHTML = `<div class="card"><form id="gf"><div class="grid"><label class="f"><span>Desde</span><input type="date" name="a" value="${a0}"></label><label class="f"><span>Hasta</span><input type="date" name="b" value="${b0}"></label></div>
       <div class="grid"><label class="f"><span>Personas por sábado</span><input type="number" name="n" min="1" max="10" value="${D.cfg.porAseo || 2}"></label><label class="f"><span>Área (opcional)</span><input name="ar" placeholder="Templo"></label></div>
-      <p class="small mute" style="margin-top:0">Participan ${aseoJ().length} jóvenes activos y nuevos. Para sacar a alguien, marca «No incluir en el aseo» en su ficha.</p>
+      <p class="small mute" style="margin-top:0">Participan ${aseoJ().length} jóvenes bautizados (llenos o no del Espíritu Santo). Los simpatizantes no hacen aseo. Para sacar a alguien, marca «No incluir en el aseo» en su ficha.</p>
       <button class="pri" style="width:100%;justify-content:center">Repartir</button></form><div id="ap"></div></div>`;
     $('#gf').onsubmit = ev => {
       ev.preventDefault(); const f = ev.target, n = Math.max(1, +f.n.value || 1), js = aseoJ();
