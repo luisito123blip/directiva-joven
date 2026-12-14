@@ -947,7 +947,7 @@ function vistaSync(){
   if(ART){
     if(!SY.adb) return `<div class="card"><p style="margin:0">Los datos se guardan en este dispositivo. Para compartirlos entre celulares, abre esta página con tu cuenta de Claude.</p></div>`;
     return `<div class="card"><div><b>Datos compartidos en línea</b><div class="small"><span class="sdot ${SY.estado}" style="position:static;display:inline-block;margin-right:6px"></span><span id="syTxt">${esc({ok:'Sincronizado', pend:'Guardando cambios…', offline:'Conectando…', error:'Error de sincronización'}[SY.estado] || 'Conectando…')}</span></div></div>
-      <p class="small">Todas las personas con quienes compartas esta página como <b>Colaborador</b> (menú <b>Compartir</b> de Claude) ven y editan los mismos datos, al instante, desde su celular o computador. Quien solo tenga permiso de <b>Lector</b> puede verlos pero no cambiarlos.</p>
+      <p class="small">Todas las personas con quienes compartas esta página como <b>Colaborador</b> (menú <b>Compartir</b> de Claude) ven y editan los mismos datos, al instante, desde su celular o computador. Por privacidad, quien no sea Colaborador no ve los datos de los jóvenes ni de la caja.</p>
       <label class="f" style="margin:0"><span>Tu nombre (para saber quién hizo cada cambio)</span><input id="syYo" value="${esc(LS.get('dj.yo') || '')}" placeholder="Ej.: Mariana"></label></div>`;
   }
   const s = syncInfo();
