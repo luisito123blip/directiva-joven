@@ -1,7 +1,7 @@
-/* Ministerio Ad — app para el ministerio de jóvenes de una iglesia.
+/* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 12;
+const APPV = 13;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -26,7 +26,7 @@ const LS = {get:k => { try{ return localStorage.getItem(k); }catch(e){ return nu
 const ART = !!(window.claude && typeof window.claude.use === 'function'); // abierta como artefacto de Claude
 const KEY = 'dj.datos';
 const DEF = () => ({
-  cfg:{grupo:'Ministerio Ad', iglesia:'', moneda:'$', faltas:3,
+  cfg:{grupo:'Administración juvenil', iglesia:'', moneda:'$', faltas:3,
     roles:['Dirige','Himno','Especial','Peticiones','Ofrenda','Anuncio','Predica'],
     tiposSab:['Culto misionero','Culto pro-recepción del Espíritu Santo','Culto evangelístico','Culto especial',''], porAseo:2,
     ministerios:['Alabanza','Ujieres','Danza','Multimedia','Evangelismo','Intercesión'],
@@ -43,7 +43,7 @@ function migrarRoles(){ // pasa del orden de culto genérico al de la iglesia (u
   }
 }
 const normJ = j => (j && (j.estado === 'Alejado' ? {...j, estado:'Inactivo'} : j.estado === 'Visitante' ? {...j, estado:'Nuevo'} : j));
-try{ D = Object.assign(DEF(), JSON.parse(LS.get(KEY) || 'null') || {}); D.cfg = Object.assign(DEF().cfg, D.cfg); if(!Array.isArray(D.cfg.tiposSab)) D.cfg.tiposSab = DEF().cfg.tiposSab; for(const k in D.jovenes) D.jovenes[k] = normJ(D.jovenes[k]); migrarRoles(); }catch(e){ D = DEF(); }
+try{ D = Object.assign(DEF(), JSON.parse(LS.get(KEY) || 'null') || {}); D.cfg = Object.assign(DEF().cfg, D.cfg); if(!Array.isArray(D.cfg.tiposSab)) D.cfg.tiposSab = DEF().cfg.tiposSab; for(const k in D.jovenes) D.jovenes[k] = normJ(D.jovenes[k]); migrarRoles(); if(D.cfg.grupo === "Ministerio Ad") D.cfg.grupo = "Administración juvenil"; }catch(e){ D = DEF(); }
 const saveLocal = () => { try{ localStorage.setItem(KEY, JSON.stringify(D)); }catch(e){ if(!ART) toast('No se pudo guardar: memoria llena'); } };
 const save = () => { saveLocal(); if(typeof syncLater === 'function') syncLater(); };
 const vals = o => Object.entries(o).map(([id, x]) => ({id, ...x}));
@@ -167,7 +167,7 @@ addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 function render(){
   const {r, id} = route(), V = $('#view'), act = SUB[r] || r;
   const bs = $('#bsearch'); if(bs) bs.onclick = buscar;
-  $('#gname').textContent = D.cfg.grupo || 'Ministerio Ad'; $('#gsub').textContent = D.cfg.iglesia || 'Ministerio de jóvenes';
+  $('#gname').textContent = D.cfg.grupo || 'Administración juvenil'; $('#gsub').textContent = D.cfg.iglesia || 'Ministerio de jóvenes';
   const nl = ([k, t, i], c = '') => `<a href="#${k}" class="${c} ${act === k ? 'on' : ''}">${ic(i)}<span>${t}</span></a>`;
   $('#nav').innerHTML = nl(['inicio', 'Inicio', 'home'], 'dsk') + NAV.map(x => nl(x)).join('') + `<div class="xnav"><span class="nlab">Más herramientas</span>${NAV2.map(x => nl(x)).join('')}</div>`;
   $('#fab').hidden = true;
@@ -190,7 +190,7 @@ function pasos(){
   ];
 }
 function bienvenida(V){
-  V.innerHTML = `<div class="hero"><div class="logo-xl">MA</div><h1>Bienvenidos a Ministerio Ad</h1><p>Todo el trabajo del ministerio de jóvenes en un solo lugar: programación, jóvenes, cultos, visitas y finanzas.</p></div>
+  V.innerHTML = `<div class="hero"><div class="logo-xl">AJ</div><h1>Bienvenidos a Administración juvenil</h1><p>Todo el trabajo del ministerio de jóvenes en un solo lugar: programación, jóvenes, cultos, visitas y finanzas.</p></div>
   <div class="steps">
     <button class="step" id="w1"><b>1</b><div><strong>Configura tu grupo</strong><span>Nombre del grupo, iglesia y moneda.</span></div></button>
     <button class="step" id="w2"><b>2</b><div><strong>Carga la lista de jóvenes</strong><span>Pégala desde Excel, Word, un PDF o WhatsApp. O agrégalos uno por uno.</span></div></button>
@@ -576,7 +576,7 @@ function avisoEventos(){ // aviso al abrir la app (una vez al día por evento)
   try{ if(!ART && 'Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification('🔔 Se acerca', {body:t, icon:'icon-192.png', tag:'ev-' + h})).catch(() => {}); }catch(e){}
 }
 function eventosICS(list){
-  const st = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ministerio Ad//Programación//ES', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:' + icsEsc('Programación ' + D.cfg.grupo)];
+  const st = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Administración juvenil//Programación//ES', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:' + icsEsc('Programación ' + D.cfg.grupo)];
   const f8 = f => f.replace(/-/g, '');
   list.forEach(e => {
     const av = avisoDe(e) || 1, sig = iso(new Date(pd(e.fecha).getFullYear(), pd(e.fecha).getMonth(), pd(e.fecha).getDate() + 1));
@@ -913,7 +913,7 @@ async function descargar(name, blob, titulo){
 }
 function cumplesICS(){
   const js = J().filter(j => j.nac && j.estado !== 'Inactivo'), st = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
-  const L = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Ministerio Ad//Cumpleaños//ES','CALSCALE:GREGORIAN','X-WR-CALNAME:Cumpleaños ' + icsEsc(D.cfg.grupo)];
+  const L = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Administración juvenil//Cumpleaños//ES','CALSCALE:GREGORIAN','X-WR-CALNAME:Cumpleaños ' + icsEsc(D.cfg.grupo)];
   js.forEach(j => { const d = j.nac.replace(/-/g, '');
     L.push('BEGIN:VEVENT', 'UID:cumple-' + j.id + '@ministerio-ad', 'DTSTAMP:' + st, 'DTSTART;VALUE=DATE:' + d, 'RRULE:FREQ=YEARLY', 'SUMMARY:' + icsEsc('🎂 Cumpleaños de ' + j.nombre),
       'DESCRIPTION:' + icsEsc(`Felicita a ${j.nombre}${j.tel ? ' (' + j.tel + ')' : ''} de parte de ${D.cfg.grupo}.`), 'TRANSP:TRANSPARENT',
@@ -1030,7 +1030,7 @@ VIEWS.mas = V => {
     ['tareas','tasks','Tareas', `${tareasPend().length} pendientes`],
     ['ajustes','gear','Ajustes, compartir y respaldo', SY.aready ? 'Datos compartidos en línea' : syncInfo() ? 'Conectado al grupo «' + syncInfo().gid + '»' : 'Comparte los datos entre los celulares de la directiva']
   ].map(([h, i, t, s]) => `<a class="item" href="#${h}" style="text-decoration:none">${ic(i)}<div class="tx"><b>${t}</b><span>${s}</span></div></a>`).join('')}</div>
-  <p class="small mute" style="text-align:center">Ministerio Ad · v${APPV}<br>Tus datos se guardan solo en este dispositivo.</p>`;
+  <p class="small mute" style="text-align:center">Administración juvenil · v${APPV}<br>Tus datos se guardan solo en este dispositivo.</p>`;
 };
 
 /* Contabilidad: dos fondos (General y Misiones), libro diario, estado mensual, gastos de directiva y presupuesto */
@@ -1294,7 +1294,7 @@ VIEWS.ajustes = V => {
     const name = `directiva-joven-${hoy()}.json`, blob = new Blob([JSON.stringify({app:'directiva-joven', v:1, fecha:hoy(), datos:D}, null, 1)], {type:'application/json'});
     const file = new File([blob], name, {type:'application/json'});
     if(ART){ if(await descargar(name, blob)){ LS.set('dj.bk', hoy()); render(); } return; }
-    if(navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file], title:'Respaldo Ministerio Ad'}); LS.set('dj.bk', hoy()); render(); return; }catch(e){ if(e.name === 'AbortError') return; } }
+    if(navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file], title:'Respaldo Administración juvenil'}); LS.set('dj.bk', hoy()); render(); return; }catch(e){ if(e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); LS.set('dj.bk', hoy()); setTimeout(render, 300);
   };
   $('#im').onchange = async e => {
@@ -1531,7 +1531,7 @@ function bindSync(V){
   const c = $('#syC', V); if(c) c.onclick = () => formG('crear');
   const u = $('#syU', V); if(u) u.onclick = () => formG('unir');
   const r = $('#syR', V); if(r) r.onclick = () => { const s = syncInfo(); form('Volver a entrar', [{k:'pass', label:'Contraseña del grupo «' + s.gid + '»', type:'password', req:true}], {}, async o => { try{ await cargarFB(); await SY.fb.signInWithEmailAndPassword(SY.auth, s.gid + DOMINIO, o.pass); SY.gid = s.gid; await syncPush(); escuchar(); toast('Conectado'); render(); }catch(e){ toast(errTxt(e)); } }); };
-  const i = $('#syI', V); if(i) i.onclick = () => compartir('Invitación', `Te invito a la app *Ministerio Ad* de ${D.cfg.grupo} 🙌\n\n1. Abre: ${location.origin + location.pathname}\n2. Ve a Más → Ajustes → Compartir entre celulares → «Unirme a un grupo».\n3. Código del grupo: *${syncInfo().gid}*\n4. La contraseña te la doy en privado.`);
+  const i = $('#syI', V); if(i) i.onclick = () => compartir('Invitación', `Te invito a la app *Administración juvenil* de ${D.cfg.grupo} 🙌\n\n1. Abre: ${location.origin + location.pathname}\n2. Ve a Más → Ajustes → Compartir entre celulares → «Unirme a un grupo».\n3. Código del grupo: *${syncInfo().gid}*\n4. La contraseña te la doy en privado.`);
   const p = $('#syP', V); if(p) p.onclick = () => form('Cambiar contraseña', [{k:'p1', label:'Nueva contraseña (mínimo 6)', type:'password', req:true}, {k:'p2', label:'Repítela', type:'password', req:true}], {}, async o => {
     if(o.p1 !== o.p2){ toast('Las contraseñas no coinciden'); return; }
     try{ await SY.fb.updatePassword(SY.auth.currentUser, o.p1); toast('Contraseña cambiada. Avisa a la directiva: deberán entrar de nuevo.'); }catch(e){ toast(e.code === 'auth/requires-recent-login' ? 'Por seguridad, desconecta y vuelve a entrar antes de cambiarla.' : errTxt(e)); }

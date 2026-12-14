@@ -1,4 +1,4 @@
-# Ministerio Ad (antes «Directiva Joven») — notas para continuar el trabajo
+# Administración juvenil (antes «Ministerio Ad» y «Directiva Joven») — notas para continuar el trabajo
 
 App web (PWA) en español para la directiva de jóvenes de una iglesia: jóvenes, asistencia, agenda,
 rol de servicio automático, tesorería, actas y tareas (sin informe al pastor, a pedido del usuario). Datos en localStorage del
