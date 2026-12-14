@@ -13,6 +13,8 @@ dispositivo (clave `dj.datos`; movimientos en `D.caja` con `fondo` general|misio
 - v9: Cultos muestra por culto asistencia, ofrenda y ofrenda misionera (`syncOfr` las pasa a caja), totales por mes y año, y el total misionero que va (por mes y acumulado). v10: condición espiritual (bautizado/simpatizante = `bautizado`, lleno o no = `espiritu`) y `servidor` (servidor activo), con filtros; el rol puede usar solo servidores activos.
 - v11: eventos especiales del año (salidas, programas…) con «Apuntes», `aviso` (días antes de recordar; por defecto 7, semana juvenil 15, cultos 0) y `sinDia` (solo se sabe el mes; fecha = día 1). Recordatorios: tarjeta «Se acerca» (`recordatorios()`), aviso al abrir la app una vez al día (`avisoEventos`, LS `dj.evav`), texto para WhatsApp (`recTexto`) y .ics con alarmas (`eventosICS`).
 - v12: joven con `etapa` (Joven/Adolescente), `civil` y `verificar` (datos por confirmar). El importador entiende el formato de la hoja de Google Sheets del grupo (columnas Día/Mes separadas, «Sin dato», notas con «verificar»).
+- v14: la cabecera siempre dice «Administración juvenil»; debajo, grupo · iglesia.
+- v15: solo sirven (rol automático, orden de culto, predicador) los bautizados y llenos del Espíritu Santo: `puede(j)`; `sirve(j)` = servidor activo que puede. Simpatizantes, amigos y no llenos no entran; la validación del evento lo impide.
 - Al publicar versión nueva: subir `APPV` en app.js, `?v=N` en index.html y sw.js, y caché `dj-vN` en sw.js.
 - Pruebas: `python3 -m http.server` + Playwright; botón «Probar con datos de ejemplo» en Inicio.
 

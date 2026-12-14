@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 13;
+const APPV = 15;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -167,7 +167,7 @@ addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 function render(){
   const {r, id} = route(), V = $('#view'), act = SUB[r] || r;
   const bs = $('#bsearch'); if(bs) bs.onclick = buscar;
-  $('#gname').textContent = D.cfg.grupo || 'Administración juvenil'; $('#gsub').textContent = D.cfg.iglesia || 'Ministerio de jóvenes';
+  $('#gname').textContent = 'Administración juvenil'; $('#gsub').textContent = [D.cfg.grupo, D.cfg.iglesia].filter(Boolean).filter((s, i, a) => a.indexOf(s) === i && s !== 'Administración juvenil').join(' · ') || 'Ministerio de jóvenes';
   const nl = ([k, t, i], c = '') => `<a href="#${k}" class="${c} ${act === k ? 'on' : ''}">${ic(i)}<span>${t}</span></a>`;
   $('#nav').innerHTML = nl(['inicio', 'Inicio', 'home'], 'dsk') + NAV.map(x => nl(x)).join('') + `<div class="xnav"><span class="nlab">Más herramientas</span>${NAV2.map(x => nl(x)).join('')}</div>`;
   $('#fab').hidden = true;
@@ -243,8 +243,11 @@ const estPill = e => `<span class="pill ${e === 'Activo' ? 'ok' : e === 'Inactiv
 let fJ = {q:'', e:'Todos', c:''};
 const CONDS = [['b', 'Bautizado — aún no lleno del Espíritu Santo'], ['bl', 'Bautizado y lleno del Espíritu Santo'], ['s', 'Simpatizante (no bautizado)'], ['sl', 'Simpatizante lleno del Espíritu Santo']];
 const condDe = j => (j.bautizado ? 'b' : 's') + (j.espiritu ? 'l' : '');
+const puede = j => !!(j && j.bautizado && j.espiritu && j.estado !== 'Inactivo'); // solo bautizados y llenos del E. S. sirven
+const sirve = j => !!(j.servidor && puede(j));
+const porQueNo = j => !j.bautizado ? 'es simpatizante (no bautizado)' : !j.espiritu ? 'aún no ha recibido el Espíritu Santo' : 'está inactivo';
 const condTxt = j => j.bautizado ? (j.espiritu ? 'Bautizado y lleno del E. S.' : 'Bautizado, no lleno del E. S.') : (j.espiritu ? 'Simpatizante, lleno del E. S.' : 'Simpatizante');
-const FCOND = [['ver', 'Por verificar', j => j.verificar], ['jov', 'Jóvenes', j => j.etapa !== 'Adolescente'], ['ado', 'Adolescentes', j => j.etapa === 'Adolescente'], ['cas', 'Casados', j => /casad/i.test(j.civil || '')], ['sol', 'Solteros', j => /solter/i.test(j.civil || '')], ['bau', 'Bautizados', j => j.bautizado], ['lle', 'Llenos del E. S.', j => j.espiritu], ['nol', 'No llenos', j => !j.espiritu], ['sim', 'Simpatizantes', j => !j.bautizado], ['ser', 'Servidores activos', j => j.servidor]];
+const FCOND = [['ver', 'Por verificar', j => j.verificar], ['jov', 'Jóvenes', j => j.etapa !== 'Adolescente'], ['ado', 'Adolescentes', j => j.etapa === 'Adolescente'], ['cas', 'Casados', j => /casad/i.test(j.civil || '')], ['sol', 'Solteros', j => /solter/i.test(j.civil || '')], ['bau', 'Bautizados', j => j.bautizado], ['lle', 'Llenos del E. S.', j => j.espiritu], ['nol', 'No llenos', j => !j.espiritu], ['sim', 'Simpatizantes', j => !j.bautizado], ['ser', 'Servidores activos', sirve], ['nps', 'No pueden servir', j => !puede(j)]];
 const normN = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
 VIEWS.jovenes = V => {
   const all = J(), cE = e => all.filter(j => (j.estado || 'Activo') === e).length;
@@ -396,13 +399,13 @@ function editJoven(id){
     {k:'fbau', label:'Fecha de bautismo', type:'date', half:true},
     {k:'alta', label:'Llegó al grupo', type:'date', half:true},
     {k:'ministerios', label:'Ministerios', type:'multi', opts:D.cfg.ministerios},
-    {k:'roles', label:'Puede servir en (para el rol de servicio)', type:'multi', opts:D.cfg.roles},
+    {k:'roles', label:'Puede servir en (solo si es bautizado y lleno del Espíritu Santo)', type:'multi', opts:D.cfg.roles},
     {k:'sinAseo', label:'No incluir en el aseo', type:'bool'},
     {k:'dir', label:'Dirección o barrio'},
     {k:'acudiente', label:'Padre, madre o acudiente (y teléfono)'},
     {k:'notas', label:'Notas y peticiones de oración', type:'textarea'},
     {k:'verificar', label:'Hay datos por verificar', type:'bool'}
-  ], {...j, cond:j.nombre ? condDe(j) : 's'}, o => { const c = o.cond; delete o.cond; o.bautizado = c[0] === 'b'; o.espiritu = c.includes('l'); const k = id || uid(); D.jovenes[k] = {...(D.jovenes[k] || {}), ...o}; if(!id){ toast('Joven agregado'); } }, id ? () => { delete D.jovenes[id]; go('jovenes'); } : null);
+  ], {...j, cond:j.nombre ? condDe(j) : 's'}, o => { const c = o.cond; delete o.cond; o.bautizado = c[0] === 'b'; o.espiritu = c.includes('l'); if(o.servidor && !(o.bautizado && o.espiritu)){ o.servidor = false; toast('Solo los bautizados y llenos del Espíritu Santo pueden ser servidores'); } const k = id || uid(); D.jovenes[k] = {...(D.jovenes[k] || {}), ...o}; if(!id){ toast('Joven agregado'); } }, id ? () => { delete D.jovenes[id]; go('jovenes'); } : null);
 }
 VIEWS.joven = (V, id) => {
   const j = D.jovenes[id]; if(!j){ go('jovenes'); return; }
@@ -410,7 +413,7 @@ VIEWS.joven = (V, id) => {
   const pct = rs.length ? Math.round(pres.length / rs.length * 100) : 0, fs = faltasSeguidas(id);
   const servi = vals(D.eventos).filter(e => Object.values(e.roles || {}).some(x => (Array.isArray(x) ? x : [x]).includes(id))).sort((a, b) => b.fecha.localeCompare(a.fecha));
   V.innerHTML = `<button class="sm" onclick="history.length > 1 ? history.back() : go('jovenes')">${ic('back')} Jóvenes</button>
-  <div class="row" style="margin:14px 0">${av(j.nombre, 64)}<div style="flex:1;min-width:0"><h1 style="margin:0">${esc(j.nombre)}</h1><div class="row" style="gap:4px;margin-top:4px">${estPill(j.estado)}${j.bautizado ? '<span class="pill ok">Bautizado</span>' : '<span class="pill warn">Simpatizante</span>'}${j.espiritu ? '<span class="pill ok">Lleno del Espíritu Santo</span>' : '<span class="pill">No lleno del E. S.</span>'}${j.servidor ? '<span class="pill ok">Servidor activo</span>' : ''}${j.etapa === 'Adolescente' ? '<span class="pill">Adolescente</span>' : ''}${j.civil ? `<span class="pill">${esc(j.civil)}</span>` : ''}${j.verificar ? '<span class="pill warn">⚠ Datos por verificar</span>' : ''}</div></div></div>
+  <div class="row" style="margin:14px 0">${av(j.nombre, 64)}<div style="flex:1;min-width:0"><h1 style="margin:0">${esc(j.nombre)}</h1><div class="row" style="gap:4px;margin-top:4px">${estPill(j.estado)}${j.bautizado ? '<span class="pill ok">Bautizado</span>' : '<span class="pill warn">Simpatizante</span>'}${j.espiritu ? '<span class="pill ok">Lleno del Espíritu Santo</span>' : '<span class="pill">No lleno del E. S.</span>'}${sirve(j) ? '<span class="pill ok">Servidor activo</span>' : ''}${!puede(j) && j.estado !== 'Inactivo' ? `<span class="pill warn">No puede servir: ${porQueNo(j)}</span>` : ''}${j.etapa === 'Adolescente' ? '<span class="pill">Adolescente</span>' : ''}${j.civil ? `<span class="pill">${esc(j.civil)}</span>` : ''}${j.verificar ? '<span class="pill warn">⚠ Datos por verificar</span>' : ''}</div></div></div>
   <div class="row" style="margin-bottom:12px">${j.tel ? `<a class="btn pri" target="_blank" rel="noopener" href="${waLink(j.tel)}">${ic('wa')} WhatsApp</a><a class="btn" href="tel:${esc(j.tel.replace(/\s/g, ''))}">${ic('phone')} Llamar</a>` : ''}<button id="ed">Editar</button></div>
   <div class="grid" style="margin-bottom:12px"><div class="stat"><b>${pct}%</b><span>asistencia (${pres.length} de ${rs.length})</span></div><div class="stat"><b style="color:${fs >= D.cfg.faltas ? 'var(--bad)' : 'inherit'}">${fs}</b><span>faltas seguidas</span></div></div>
   <div class="card"><dl class="kv">
@@ -454,7 +457,7 @@ function nuevaReunion(fecha){
     {k:'fecha', label:'Fecha', type:'date', def:f, req:true, half:true},
     {k:'tipo', label:'Tipo', type:'select', opts:[...new Set([tp, ...TIPOS])], def:tp, half:true},
     {k:'tema', label:'Tema o predicación', ph:'Ej.: La fe que mueve montañas', def:ev && ev.titulo !== ev.tipo ? ev.titulo : ''},
-    {k:'predica', label:'Predicador', type:'list', opts:J().map(j => j.nombre), ph:'Joven o pastor invitado', def:ev ? rolNames(ev.roles?.[rolPredica(ev.roles)] || '') : ''},
+    {k:'predica', label:'Predicador', type:'list', opts:J().filter(puede).map(j => j.nombre), ph:'Joven o pastor invitado', def:ev ? rolNames(ev.roles?.[rolPredica(ev.roles)] || '') : ''},
     {k:'ofrenda', label:'Ofrenda del día', type:'number', half:true, ph:'Puedes ponerla después'},
     {k:'ofMis', label:'Ofrenda misionera', type:'number', half:true, ph:'0'}
   ], {}, o => { const id = uid(); D.reuniones[id] = {...o, presentes:[], visitas:0, evento:ev && ev.fecha === o.fecha ? ev.id : ''}; syncOfr(id); setTimeout(() => go('reunion/' + id)); });
@@ -542,7 +545,7 @@ VIEWS.reunion = (V, id) => {
   $('#sh').onclick = () => { keep(); save();
     const nuevos = r.presentes.filter(k => D.jovenes[k]?.estado === 'Nuevo' && D.jovenes[k]?.alta === r.fecha);
     compartir('Resumen de la reunión', `*${D.cfg.grupo}* — ${r.tipo || 'Reunión'}\n📅 ${fFecha(r.fecha)}\n${r.tema ? '📖 Tema: ' + r.tema + '\n' : ''}${r.predica ? '🎤 Predicó: ' + r.predica + '\n' : ''}👥 Asistencia: ${r.presentes.length + (+r.visitas || 0)}${nuevos.length || r.visitas ? ` (visitas: ${nuevos.length + (+r.visitas || 0)})` : ''}\n${r.ofrenda > 0 ? '💰 Ofrenda: ' + money(r.ofrenda) + '\n' : ''}${r.ofMis > 0 ? '🌎 Ofrenda misionera: ' + money(r.ofMis) + '\n' : ''}${r.notas ? '\n' + r.notas + '\n' : ''}\n¡Dios les bendiga! 🙌`); };
-  $('#edr').onclick = () => form('Editar culto', [{k:'fecha', label:'Fecha', type:'date', req:true, half:true}, {k:'tipo', label:'Tipo', type:'select', opts:[...new Set([r.tipo, ...TIPOS])].filter(Boolean), half:true}, {k:'tema', label:'Tema'}, {k:'predica', label:'Predicador', type:'list', opts:J().map(j => j.nombre)}], r, o => { Object.assign(r, o); syncOfr(id); });
+  $('#edr').onclick = () => form('Editar culto', [{k:'fecha', label:'Fecha', type:'date', req:true, half:true}, {k:'tipo', label:'Tipo', type:'select', opts:[...new Set([r.tipo, ...TIPOS])].filter(Boolean), half:true}, {k:'tema', label:'Tema'}, {k:'predica', label:'Predicador', type:'list', opts:J().filter(puede).map(j => j.nombre)}], r, o => { Object.assign(r, o); syncOfr(id); });
   $('#del').onclick = () => confirmar('¿Borrar esta reunión?', () => { vals(D.caja).filter(m => m.reunion === id).forEach(m => delete D.caja[m.id]); delete D.reuniones[id]; save(); go('asistencia'); });
 };
 
@@ -637,7 +640,7 @@ const evTexto = e => `📅 *${fFecha(e.fecha)}*${e.hora ? ' — ' + fHora(e.hora
 function editEvento(id, pre){
   const e = id ? D.eventos[id] : (pre || {fecha:hoy(), tipo:'Culto de jóvenes', titulo:'Culto de jóvenes'});
   const js = J().filter(j => j.estado !== 'Inactivo');
-  const roleField = r => ({k:'r_' + r, label:r, type:'list', opts:js.map(j => j.nombre), half:true, ph:/predic/i.test(r) ? 'Joven o pastor invitado' : 'Sin asignar'});
+  const roleField = r => ({k:'r_' + r, label:r, type:'list', opts:js.filter(puede).map(j => j.nombre), half:true, ph:/predic/i.test(r) ? 'Joven o pastor invitado' : 'Sin asignar'});
   const v = {...e}; Object.entries(e.roles || {}).forEach(([r, x]) => v['r_' + r] = rolNames(x));
   const conOrden = !e.especial && (esCulto(e) || Object.keys(e.roles || {}).length > 0);
   const a0 = e.fecha ? pd(e.fecha).getFullYear() : new Date().getFullYear(), MESES = [a0, a0 + 1].flatMap(a => MES.map((m, i) => [`${a}-${String(i + 1).padStart(2, '0')}`, `${capM(i)} ${a}`]));
@@ -655,7 +658,16 @@ function editEvento(id, pre){
     ...(conOrden ? D.cfg.roles.map(roleField) : []),
     {k:'desc', label:'Apuntes', type:'textarea', ph:'Qué preparar, materiales, invitados, costos, transporte, ideas…'}
   ];
-  campos.valid = o => !o.fecha && !o.mesP ? 'Pon la fecha, o al menos el mes' : null;
+  campos.valid = o => {
+    if(!o.fecha && !o.mesP) return 'Pon la fecha, o al menos el mes';
+    for(const r of conOrden ? D.cfg.roles : []){
+      for(const x of String(o['r_' + r] || '').split(',').map(t => t.trim()).filter(Boolean)){
+        const j = J().find(y => y.nombre.toLowerCase() === x.toLowerCase());
+        if(j && !puede(j)) return `${j.nombre} no puede servir (${r}): ${porQueNo(j)}. Solo sirven los bautizados y llenos del Espíritu Santo.`;
+      }
+    }
+    return null;
+  };
   form(id ? 'Editar evento' : (conOrden ? 'Nuevo culto o actividad' : 'Nuevo evento del año'), campos, v, o => {
     if(o.fecha){ o.sinDia = false; } else { o.fecha = o.mesP + '-01'; o.sinDia = true; o.hora = ''; } delete o.mesP; o.aviso = +o.aviso;
     const roles = {}; D.cfg.roles.forEach(r => { const prev = e.roles && e.roles[r], t = o['r_' + r]; delete o['r_' + r];
@@ -685,6 +697,7 @@ VIEWS.evento = (V, id) => {
 };
 /* Generador del rol */
 function repartir(items, rs, js, excluir = new Set()){ // items [{fecha, inv}] → roles de cada culto; primero quien lleva más tiempo sin servir
+  js = js.filter(puede);
   const last = {}, cnt = {}, pr = rolPredica(Object.fromEntries(rs.map(r => [r, 1])));
   vals(D.eventos).forEach(e => { if(excluir.has(e.id)) return; Object.entries(e.roles || {}).forEach(([r, x]) => (Array.isArray(x) ? x : [x]).forEach(k => { last[k] = last[k] > e.fecha ? last[k] : e.fecha; last[k + '|' + r] = last[k + '|' + r] > e.fecha ? last[k + '|' + r] : e.fecha; })); });
   return items.map(x => {
@@ -704,17 +717,18 @@ const tipoSab = f => (D.cfg.tiposSab || [])[semanaMes(f) - 1] || '';
 VIEWS.rol = V => {
   const t = new Date(); const ini0 = iso(new Date(t.getFullYear(), t.getMonth() + (t.getDate() > 20 ? 1 : 0), t.getDate() > 20 ? 1 : t.getDate()));
   const fin0 = iso(new Date(pd(ini0).getFullYear(), pd(ini0).getMonth() + 1, 0));
-  const js = J().filter(j => j.estado !== 'Inactivo');
+  const js = J().filter(puede), noP = J().filter(j => j.estado !== 'Inactivo' && !puede(j)).length;
   const sinRol = js.filter(j => !(j.roles || []).length).length;
   V.innerHTML = `<button class="sm" onclick="go('agenda')">${ic('back')} Programación</button>
   <h1 style="margin-top:12px">Rol de servicio automático</h1>
   <p class="mute" style="margin-top:-6px">Crea los cultos de los sábados con su orden de culto. Primero sirve quien lleva más tiempo sin servir, sin repetir a nadie en el mismo culto.</p>
+  <div class="card small">🙏 Solo sirven en el culto los <b>bautizados y llenos del Espíritu Santo</b> (${js.length}).${noP ? ` Los simpatizantes, amigos y quienes aún no han recibido el Espíritu Santo (${noP}) no entran en el rol.` : ''}</div>
   ${sinRol ? `<div class="card small" style="border-color:var(--warn)">⚠️ ${sinRol} joven(es) no tienen marcado en qué pueden servir. Edita su ficha («Puede servir en») para incluirlos. Si un turno no tiene a nadie marcado, se reparte entre todos los activos.</div>` : ''}
   <div class="card"><form id="rf">
     <div class="grid"><label class="f"><span>Desde</span><input type="date" name="a" value="${ini0}"></label><label class="f"><span>Hasta</span><input type="date" name="b" value="${fin0}"></label></div>
     <div class="f" style="margin-bottom:12px"><span class="small mute" style="font-weight:600;display:block;margin-bottom:6px">Días de culto</span><div class="chk">${DIA.map((d, i) => `<label><input type="checkbox" name="d" value="${i}" ${i === 6 ? 'checked' : ''}>${d}</label>`).join('')}</div></div>
     <label class="f"><span>Hora</span><input type="time" name="h" value="19:00"></label>
-    ${js.some(j => j.servidor) ? `<div class="chk" style="margin-bottom:12px"><label><input type="checkbox" name="sv" checked>Solo servidores activos (${js.filter(j => j.servidor).length})</label></div>` : ''}
+    ${js.some(sirve) ? `<div class="chk" style="margin-bottom:12px"><label><input type="checkbox" name="sv" checked>Solo servidores activos (${js.filter(sirve).length})</label></div>` : ''}
     <div class="f" style="margin-bottom:12px"><span class="small mute" style="font-weight:600;display:block;margin-bottom:6px">Orden de culto (turnos a repartir)</span><div class="chk">${D.cfg.roles.map(r => `<label><input type="checkbox" name="r" value="${esc(r)}" checked>${esc(r)}</label>`).join('')}</div></div>
     <p class="small mute" style="margin-top:0">Tipo de culto según el sábado: ${(D.cfg.tiposSab || []).map((x, i) => `${i + 1}.º ${x ? esc(x.replace(/^Culto /, '')) : '<i>sin culto</i>'}`).join(' · ')}. <a href="#ajustes">Cambiar</a></p>
     <button class="pri" style="width:100%;justify-content:center">${ic('wand')} Generar vista previa</button>
@@ -741,7 +755,7 @@ VIEWS.rol = V => {
   };
   $('#rf').onsubmit = ev => {
     ev.preventDefault(); const f = ev.target;
-    const a = f.a.value, b = f.b.value, ds = $$('[name=d]:checked', f).map(x => +x.value); rs = $$('[name=r]:checked', f).map(x => x.value); hora = f.h.value; jsU = f.sv && f.sv.checked ? js.filter(j => j.servidor) : js;
+    const a = f.a.value, b = f.b.value, ds = $$('[name=d]:checked', f).map(x => +x.value); rs = $$('[name=r]:checked', f).map(x => x.value); hora = f.h.value; jsU = f.sv && f.sv.checked ? js.filter(sirve) : js;
     if(!a || !b || a > b || !ds.length || !rs.length){ toast('Revisa fechas, días y turnos'); return; }
     if(!js.length){ toast('Primero registra jóvenes'); return; }
     F = []; for(let d = pd(a); d <= pd(b); d.setDate(d.getDate() + 1)) if(ds.includes(d.getDay())){ const fe = iso(d), ya = vals(D.eventos).some(e => e.fecha === fe && TIPOS.includes(e.tipo)), tp = d.getDay() === 6 ? tipoSab(fe) : 'Culto de jóvenes'; F.push({fecha:fe, on:!!tp && !ya, tipo:tp || 'Culto especial', inv:''}); }
@@ -776,7 +790,7 @@ function editDiaSemana(id, dia){
   const sm = D.semanas[id], c = (sm.cultos || {})[dia] || {};
   form(`Culto del ${DIA[dia]}`, [
     {k:'tema', label:'Tema del día (opcional)', ph:'Subtema dentro del lema'},
-    {k:'predica', label:'Predica', type:'list', opts:J().map(j => j.nombre), ph:'Joven o pastor invitado'},
+    {k:'predica', label:'Predica', type:'list', opts:J().filter(puede).map(j => j.nombre), ph:'Joven o pastor invitado'},
     {k:'hora', label:'Hora', type:'time', def:sm.hora}
   ], c, o => { sm.cultos = sm.cultos || {}; sm.cultos[dia] = o; sincSemana(id); });
 }
