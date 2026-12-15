@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 28;
+const APPV = 29;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -805,6 +805,53 @@ function eventosICS(list){
   });
   L.push('END:VCALENDAR'); return L.join('\r\n');
 }
+/* Recordatorios en el calendario del celular: avisan aunque la app esté cerrada */
+const CALT = [['ev', 'Actividades y eventos del año', 'cal'], ['or', 'Órdenes de culto (con quién participa)', 'clip'], ['as', 'Turnos de aseo', 'broom'], ['vi', 'Visitas programadas', 'door'], ['cu', 'Cumpleaños (cada año)', 'cake']];
+const soyYo = x => { const y = normN(yoNombre()); if(!y) return false; const n = normN(x); return !!n && (n === y || n.includes(y) || (y.split(' ')[0].length > 2 && n.split(/[ ,y]+/).includes(y.split(' ')[0]) && n.includes(y.split(' ').slice(-1)[0]))); };
+function calItems(tipos, mio){
+  const L = [], h = hoy(), roles = e => ordRoles(e).filter(r => rolNames(e.roles?.[r])).map(r => `${r}: ${rolNames(e.roles[r])}`).join('\n');
+  vals(D.eventos).filter(vigente).forEach(e => { const o = esOrden(e); if(!tipos.includes(o ? 'or' : 'ev')) return;
+    const mis = o ? ordRoles(e).filter(r => soyYo(rolNames(e.roles?.[r]))) : []; if(mio && !(mis.length || soyYo(e.resp || ''))) return;
+    L.push({uid:'ev-' + e.id, fecha:e.fecha, hora:e.sinDia ? '' : e.hora, titulo:(mis.length ? `Te toca ${mis.join(' y ')} · ` : '') + e.titulo + (e.sinDia ? ' (fecha por definir)' : ''), lugar:e.lugar, desc:[e.tipo, e.resp ? 'Responsable: ' + e.resp : '', o ? roles(e) : '', e.desc || ''].filter(Boolean).join('\n'), dias:[avisoDe(e), 1].filter(x => x > 0)}); });
+  if(tipos.includes('as')) vals(D.aseo).filter(a => a.fecha >= h && (!mio || aseoNom(a).some(soyYo))).forEach(a => L.push({uid:'aseo-' + a.id, fecha:a.fecha, hora:a.hora, titulo:'🧹 Aseo: ' + aseoNom(a).join(', '), lugar:a.area, desc:a.notas || '', dias:[1]}));
+  if(tipos.includes('vi')) visProg().filter(v => v.fecha >= h && (!mio || soyYo(v.encargado || ''))).forEach(v => L.push({uid:'vis-' + v.id, fecha:v.fecha, hora:v.hora, titulo:'🏠 Visita a ' + v.nombre, lugar:v.dir, desc:[v.encargado ? 'Van: ' + v.encargado : '', v.notas || ''].filter(Boolean).join('\n'), dias:[1]}));
+  if(tipos.includes('cu') && !mio) J().filter(j => j.nac && j.estado !== 'Inactivo').forEach(j => L.push({uid:'cumple-' + j.id, fecha:j.nac, anual:true, titulo:'🎂 Cumpleaños de ' + j.nombre, desc:`Felicita a ${j.nombre}${j.tel ? ' (' + j.tel + ')' : ''}.`, dias:[1]}));
+  return L;
+}
+function calICS(items){
+  const st = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', f8 = f => f.replace(/-/g, '');
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Administración juvenil//Recordatorios//ES', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:' + icsEsc(D.cfg.grupo)];
+  items.forEach(e => {
+    L.push('BEGIN:VEVENT', 'UID:' + e.uid + '@ministerio-ad', 'DTSTAMP:' + st);
+    if(e.hora){ const [hh, mm] = e.hora.split(':'), fin = String(Math.min(23, +hh + 2)).padStart(2, '0'); L.push(`DTSTART:${f8(e.fecha)}T${hh}${mm}00`, `DTEND:${f8(e.fecha)}T${fin}${mm}00`); }
+    else { const d = pd(e.fecha); L.push('DTSTART;VALUE=DATE:' + f8(e.fecha), 'DTEND;VALUE=DATE:' + f8(iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)))); }
+    if(e.anual) L.push('RRULE:FREQ=YEARLY', 'TRANSP:TRANSPARENT');
+    L.push('SUMMARY:' + icsEsc(e.titulo)); if(e.desc) L.push('DESCRIPTION:' + icsEsc(e.desc)); if(e.lugar) L.push('LOCATION:' + icsEsc(e.lugar));
+    const al = (d, txt) => L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:' + d, 'DESCRIPTION:' + icsEsc(txt), 'END:VALARM');
+    [...new Set(e.dias)].filter(x => x > 1).forEach(d => al(`-P${d}D`, `En ${d} días: ${e.titulo}`));
+    if(e.hora){ al('-P1D', 'Mañana: ' + e.titulo); al('-PT2H', 'En 2 horas: ' + e.titulo); } else { al('-PT15H', 'Mañana: ' + e.titulo); al('PT8H', 'Hoy: ' + e.titulo); }
+    L.push('END:VEVENT');
+  });
+  L.push('END:VCALENDAR'); return L.join('\r\n');
+}
+let calSel = null;
+function calendarioTodo(pre){
+  calSel = calSel || JSON.parse(LS.get('dj.calsel') || 'null') || {t:CALT.map(x => x[0]), mio:false};
+  if(pre) calSel = {t:pre, mio:false};
+  const cnt = t => calItems([t], calSel.mio).length;
+  sheet(`<h2>Recordatorios en el calendario</h2><p class="small" style="margin-top:0">Se agregan al calendario de tu celular (Google Calendar, Calendario de iPhone…) con alarmas <b>el día anterior y el mismo día</b>. Avisan <b>aunque la app esté cerrada</b>.</p>
+  <div class="chk" style="flex-direction:column;align-items:stretch;margin-bottom:10px">${CALT.map(([k, t]) => `<label><input type="checkbox" data-ct="${k}" ${calSel.t.includes(k) ? 'checked' : ''}>${t} <span class="mute" style="margin-left:auto">${cnt(k)}</span></label>`).join('')}</div>
+  <div class="chk" style="margin-bottom:12px"><label><input type="checkbox" id="cmio" ${calSel.mio ? 'checked' : ''} ${yoNombre() ? '' : 'disabled'}>Solo donde aparezco yo (${esc(yoNombre() || 'sin nombre')})</label></div>
+  <p class="small mute">Cuando cambien las fechas o los encargados, vuelve a tocar «Descargar»: se actualiza sin duplicar. Si ya lo hiciste antes, no hay que borrar nada.</p>
+  <div class="row end"><button data-x>Cancelar</button><button class="pri" data-d>${ic('download')} Descargar y abrir</button></div>`, el => {
+    $('[data-x]', el).onclick = closeSheet;
+    $$('[data-ct]', el).forEach(c => c.onchange = () => { calSel.t = $$('[data-ct]:checked', el).map(x => x.dataset.ct); });
+    $('#cmio', el).onchange = e => { calSel.mio = e.target.checked; closeSheet(); calendarioTodo(); };
+    $('[data-d]', el).onclick = async () => { const it = calItems(calSel.t, calSel.mio); if(!it.length){ toast('No hay nada próximo para agregar con esa selección'); return; }
+      LS.set('dj.calsel', JSON.stringify(calSel)); closeSheet();
+      if(await descargar('recordatorios-' + normN(D.cfg.grupo).replace(/[^a-z0-9]+/g, '-').slice(0, 24) + '.ics', new Blob([calICS(it)], {type:'text/calendar'}), 'Recordatorios')) toast(`${it.length} recordatorios listos: abre el archivo y elige tu calendario para agregarlos`); };
+  });
+}
 async function alCalendario(list, nombre){
   if(!list.length){ toast('No hay actividades próximas para agregar'); return; }
   if(await descargar(nombre, new Blob([eventosICS(list)], {type:'text/calendar'}), 'Programación')) toast(`${list.length} actividad(es) listas: abre el archivo para agregarlas al calendario con sus recordatorios`);
@@ -832,11 +879,7 @@ VIEWS.agenda = V => {
   const nuevoEsp = () => editEvento(null, {especial:true, tipo:'Programa especial', fecha:'', mesP:'', aviso:7, titulo:''});
   fab(nuevoEsp); const n0 = $('#nv0'); if(n0) n0.onclick = nuevoEsp;
   $('#nesp').onclick = nuevoEsp; $('#ncul').onclick = nuevo;
-  $('#calx').onclick = () => sheet(`<h2>Recordatorios en el celular</h2><p class="small" style="margin-top:0">Descarga la programación y ábrela: se agrega al calendario de tu celular (Google Calendar, Calendario de iPhone…) con un aviso antes de cada evento, aunque no abras la app. Si cambias algo, vuelve a descargarla: los eventos se actualizan sin duplicarse.</p><div class="list"><button class="item" id="cx1">${ic('star')}<div class="tx"><b>Eventos especiales del año</b><span>${vals(D.eventos).filter(e => vigente(e) && !esCulto(e)).length} próximos (salidas, programas, vigilias…)</span></div></button><button class="item" id="cx2">${ic('cal')}<div class="tx"><b>Todo, incluidos los cultos</b><span>${vals(D.eventos).filter(vigente).length} próximos</span></div></button></div><div class="row end"><button data-x>Cerrar</button></div>`, el => {
-    $('[data-x]', el).onclick = closeSheet;
-    $('#cx1', el).onclick = () => { closeSheet(); alCalendario(vals(D.eventos).filter(e => vigente(e) && !esCulto(e)), 'programacion-eventos.ics'); };
-    $('#cx2', el).onclick = () => { closeSheet(); alCalendario(vals(D.eventos).filter(vigente), 'programacion-completa.ics'); };
-  });
+  $('#calx').onclick = () => calendarioTodo();
   const nsj = $('#nsj'); if(nsj) nsj.onclick = () => { editSemana(); setTimeout(() => { const a = $('.sheet [name=anio]'); if(a) a.value = anioP; }, 30); };
   $('#ya').onclick = () => { anioP--; VIEWS.agenda(V); }; $('#ys').onclick = () => { anioP++; VIEWS.agenda(V); };
   $$('[data-m]', V).forEach(b => b.onclick = () => { mesP = +b.dataset.m; VIEWS.agenda(V); });
@@ -940,7 +983,7 @@ let verOrdPas = false;
 VIEWS.ordenes = V => {
   const all = vals(D.eventos).filter(esOrden).sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
   const fut = all.filter(e => e.fecha >= hoy()), pas = all.filter(e => e.fecha < hoy()).reverse(), inc = fut.filter(e => faltanRoles(e).length);
-  V.innerHTML = phd('Órdenes de culto', 'Llena a mano el orden de cada culto y compártelo con los que participan.', `<button class="pri" id="no">${ic('plus')} Nuevo orden de culto</button>${fut.length ? `<button id="sho">${ic('share')} Compartir</button><button id="pro">${ic('print')} Imprimir</button>` : ''}`)
+  V.innerHTML = phd('Órdenes de culto', 'Llena a mano el orden de cada culto y compártelo con los que participan.', `<button class="pri" id="no">${ic('plus')} Nuevo orden de culto</button>${fut.length ? `<button id="sho">${ic('share')} Compartir</button><button id="pro">${ic('print')} Imprimir</button><button onclick="calendarioTodo(['or'])">${ic('bell')} Al calendario</button>` : ''}`)
   + kpis([[fut.length, 'próximos cultos'], [inc.length, 'por completar', inc.length ? 'warn' : ''], [fut.filter(e => e.fecha.slice(0, 7) === hoy().slice(0, 7)).length, 'en este mes'], [pas.length, 'anteriores']])
   + segTabs(hO.t, [['prox', 'Próximos', fut.length], ['hist', 'Historial', pas.length]])
   + (hO.t === 'hist' ? (() => { const {ys, l} = histFiltro(pas, hO, e => e.titulo + ' ' + rolNames(Object.values(e.roles || {}).flat())); return pas.length ? histBar(hO, ys, 'Buscar por joven o culto') + `<div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="small mute">${l.length} cultos en ${hO.y}</span><button class="sm" id="prh">${ic('print')} Imprimir historial</button></div>` + (l.length ? grupoMes(l).map(([m, g]) => `<h2>${mesTit(m)}</h2><div class="ocs">${g.map(ordCard).join('')}</div>`).join('') : '<p class="mute" style="text-align:center">Nada con esa búsqueda.</p>') : empty('clip', 'Aún no hay cultos pasados en el historial.', ''); })() : '')
@@ -1058,7 +1101,7 @@ VIEWS.aseo = V => {
   const cnt = {}; all.filter(a => a.fecha.startsWith(hoy().slice(0, 4))).forEach(a => (a.personas || []).forEach(k => cnt[k] = (cnt[k] || 0) + 1));
   const sinT = aseoJ().filter(j => !cnt[j.id]);
   const fila = a => `<div class="item" data-as="${a.id}" style="align-items:flex-start">${fbox(a.fecha)}<div class="tx"><b>${esc(aseoNom(a).join(', ')) || '—'}</b><span>${DIA[pd(a.fecha).getDay()]}${a.hora ? ' · ' + fHora(a.hora) : ''}${a.area ? ' · ' + esc(a.area) : ''}</span>${a.notas ? `<span style="display:block">${esc(a.notas)}</span>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><button class="sm pill ${a.hecho ? 'ok' : a.fecha < hoy() ? 'bad' : ''}" data-ah="${a.id}" style="min-height:30px;border:0">${a.hecho ? '✓ Hecho' : a.fecha < hoy() ? 'No marcado' : 'Pendiente'}</button>${a.fecha >= hoy() ? `<div class="row" style="gap:4px">${(a.personas || []).filter(k => D.jovenes[k]?.tel).map(k => `<a class="btn sm" onclick="event.stopPropagation()" target="_blank" rel="noopener" title="Recordar a ${esc(jn(k))}" href="${waLink(D.jovenes[k].tel, `¡Hola ${jn(k).split(' ')[0]}! Te recordamos que el ${fFecha(a.fecha)}${a.hora ? ' a las ' + fHora(a.hora) : ''} te toca el *aseo*${a.area ? ' (' + a.area + ')' : ''}. ¡Dios te bendiga! 🙏`)}">${ic('wa')}</a>`).join('')}</div>` : ''}</div></div>`;
-  V.innerHTML = phd('Cronograma de aseo', 'Asigna a mano quién hace el aseo en cada fecha y compártelo con el grupo.', `<button class="pri" id="na">${ic('plus')} Nuevo turno</button>${fut.length ? `<button id="sha">${ic('share')} Compartir</button><button id="pra">${ic('print')} Imprimir</button>` : ''}`)
+  V.innerHTML = phd('Cronograma de aseo', 'Asigna a mano quién hace el aseo en cada fecha y compártelo con el grupo.', `<button class="pri" id="na">${ic('plus')} Nuevo turno</button>${fut.length ? `<button id="sha">${ic('share')} Compartir</button><button id="pra">${ic('print')} Imprimir</button><button onclick="calendarioTodo(['as'])">${ic('bell')} Al calendario</button>` : ''}`)
   + kpis([[fut.length, 'próximos turnos'], [pas.filter(a => !a.hecho).length, 'sin marcar como hechos', pas.some(a => !a.hecho) ? 'warn' : ''], [aseoJ().length, 'pueden hacer aseo'], [sinT.length, 'sin turno este año']])
   + segTabs(hA.t, [['prox', 'Próximos', fut.length], ['hist', 'Historial', pas.length]])
   + (hA.t === 'hist' ? (() => { const {ys, l} = histFiltro(pas, hA, a => aseoNom(a).join(' ') + ' ' + (a.area || '')); return pas.length ? histBar(hA, ys, 'Buscar por joven o área') + `<div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="small mute">${l.length} turnos en ${hA.y} · ${l.filter(a => a.hecho).length} hechos</span><button class="sm" id="pah">${ic('print')} Imprimir historial</button></div>` + (l.length ? grupoMes(l).map(([m, g]) => `<h2>${mesTit(m)}</h2><div class="list">${g.map(fila).join('')}</div>`).join('') : '<p class="mute" style="text-align:center">Nada con esa búsqueda.</p>') : empty('broom', 'Aún no hay turnos pasados en el historial.', ''); })() : '')
@@ -1141,7 +1184,7 @@ VIEWS.cumples = V => {
   ${pr.length ? `<div class="list">${pr.map(fila).join('')}</div>` : '<div class="card mute small">Nadie cumple años en los próximos 30 días.</div>'}
   ${MES.map((_, k) => (m0 + k) % 12).filter(i => porMes[i].length).map(i => `<h2>${capM(i)} <span class="mute" style="font-weight:500">(${porMes[i].length})</span></h2><div class="list">${porMes[i].map(fila).join('')}</div>`).join('')}
   ${sin.length ? `<div class="card small" style="margin-top:14px"><button class="sm pri" onclick="fechasMasiva(true)" style="margin-bottom:6px">Completar los que faltan</button><br>Falta la fecha de nacimiento de ${sin.length}: ${sin.map(j => `<a href="#joven/${j.id}">${esc(j.nombre)}</a>`).join(', ')}.</div>` : ''}`;
-  $('#ics').onclick = async () => { const c = cumplesICS(); if(!c.n){ toast('Nadie tiene fecha de nacimiento registrada'); return; } if(await descargar('cumpleanos-ministerio-ad.ics', new Blob([c.txt], {type:'text/calendar'}), 'Cumpleaños')) toast(`${c.n} cumpleaños listos: abre el archivo para agregarlos al calendario`); };
+  $('#ics').onclick = () => calendarioTodo(['cu']); const ics0 = async () => { const c = cumplesICS(); if(!c.n){ toast('Nadie tiene fecha de nacimiento registrada'); return; } if(await descargar('cumpleanos-ministerio-ad.ics', new Blob([c.txt], {type:'text/calendar'}), 'Cumpleaños')) toast(`${c.n} cumpleaños listos: abre el archivo para agregarlos al calendario`); };
   const nt = $('#ntf'); if(nt) nt.onclick = async () => { try{ const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Avisos activados' : 'No se activaron los avisos'); }catch(e){} render(); };
   $('#shm').onclick = () => compartir('Cumpleañeros', `*${D.cfg.grupo}*\n🎂 Cumpleañeros de ${MES[m0]}\n\n${porMes[m0].length ? porMes[m0].map(j => `• ${pd(j.nac).getDate()} — ${j.nombre}`).join('\n') : 'Este mes no hay cumpleañeros.'}\n\n¡Felicidades! Dios les bendiga 🙌`);
 };
@@ -1192,7 +1235,7 @@ VIEWS.visitas = V => {
   else if(fV.t === 'sug') body = nSug ? chips('Jóvenes nuevos sin visitar', 'Toca un nombre para programar su visita.', sinVisita, 'Joven nuevo') + chips(`Faltaron a ${D.cfg.faltas} reuniones o más`, 'No tienen visita programada ni reciente.', ries, 'Visita en casa') + chips('Simpatizantes sin visita en 30 días', 'Dales seguimiento hasta el bautismo.', simp, 'Simpatizante') : empty('door', 'Por ahora nadie necesita visita: todos tienen una programada o reciente.', '');
   else { const ys = anios(hech); if(!fV.y || !ys.includes(fV.y)) fV.y = ys[0] || ''; const q = normN(fV.q), l = hech.filter(v => v.fecha.startsWith(fV.y) && (fV.f === 'Todas' || v.tipo === fV.f) && (!q || normN(`${v.nombre} ${v.encargado || ''} ${v.notas || ''}`).includes(q)));
     body = !hech.length ? empty('door', 'Aún no hay visitas realizadas. Cuando hagan una, márcala como realizada y quedará aquí.', '') : `<div class="row" style="flex-wrap:nowrap;margin-bottom:10px"><select id="vy" style="width:auto;flex:none">${ys.map(y => `<option ${y === fV.y ? 'selected' : ''}>${y}</option>`).join('')}</select><input id="vq" type="search" placeholder="Buscar por persona, quién fue o notas" value="${esc(fV.q)}" style="flex:1"></div><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="small mute">${l.length} visitas en ${fV.y}</span><button class="sm" id="pvh">${ic('print')} Imprimir historial</button></div><div class="tabs">${['Todas', ...VTIPOS].map(t => `<button class="${fV.f === t ? 'on' : ''}" data-f="${t}">${t}</button>`).join('')}</div>` + (l.length ? `<div class="list">${l.map(visitaItem).join('')}</div>` : '<p class="mute" style="text-align:center">No hay visitas realizadas con ese filtro.</p>'); }
-  V.innerHTML = phd('Visitas', 'Cronograma de a quién se visita, cuándo y quiénes van. Al terminar, márcala como realizada.', `<button class="pri" id="nv">${ic('plus')} Programar visita</button>${prog.length ? `<button id="shv">${ic('share')} Compartir</button><button id="prv">${ic('print')} Imprimir</button>` : ''}`)
+  V.innerHTML = phd('Visitas', 'Cronograma de a quién se visita, cuándo y quiénes van. Al terminar, márcala como realizada.', `<button class="pri" id="nv">${ic('plus')} Programar visita</button>${prog.length ? `<button id="shv">${ic('share')} Compartir</button><button id="prv">${ic('print')} Imprimir</button><button onclick="calendarioTodo(['vi'])">${ic('bell')} Al calendario</button>` : ''}`)
   + kpis([[prog.length, 'programadas'], [atr.length, 'atrasadas', atr.length ? 'bad' : ''], [hech.filter(v => v.fecha.slice(0, 7) === hoy().slice(0, 7)).length, 'realizadas este mes'], [nSug, 'por visitar', nSug ? 'warn' : '']])
   + `<div class="seg">${[['cron', 'Cronograma', prog.length], ['sug', 'Por visitar', nSug], ['hist', 'Historial', hech.length]].map(([k, t, n]) => `<button class="${fV.t === k ? 'on' : ''}" data-vt="${k}">${t} <span>${n}</span></button>`).join('')}</div>` + body;
   fab(() => editVisita()); $('#nv').onclick = () => editVisita(); const n1 = $('#nv1'); if(n1) n1.onclick = () => editVisita();
@@ -1322,7 +1365,7 @@ function chatPinta(){
 VIEWS.chat = V => {
   const ok = enLinea();
   V.innerHTML = phd('Chat de la directiva', ok ? 'Conversen entre los integrantes de la directiva. Arriba ves quién está activo en la app ahora.' : '') +
-    (ok ? `<div class="card" style="padding:10px 12px"><div class="small mute" style="font-weight:600;margin-bottom:6px">Estado en la app</div><div id="chp"></div></div>
+    (ok ? `${!ART && 'Notification' in window && Notification.permission === 'default' ? `<div class="card small row" style="flex-wrap:nowrap;border-color:var(--pri2)">${ic('bell')}<span style="flex:1">Activa los avisos para enterarte de los mensajes cuando la app esté abierta en segundo plano.</span><button class="sm pri" id="cntf">Activar</button></div>` : ''}<div class="card" style="padding:10px 12px"><div class="small mute" style="font-weight:600;margin-bottom:6px">Estado en la app</div><div id="chp"></div></div>
     <div class="chat"><div id="chm" class="chm"></div><form id="chf" class="chf"><textarea id="cht" rows="1" placeholder="Escribe un mensaje…" maxlength="2000"></textarea><button class="pri" aria-label="Enviar">${ic('send')}</button></form></div>`
     : `<div class="card">${ic('chat')}<p><b>Para chatear, conecten los celulares de la directiva.</b> Ve a Ajustes → «Compartir entre celulares», creen un grupo y que cada integrante entre con el mismo código y contraseña. Así también verán quién está activo en la app.</p><a class="btn pri" href="#ajustes">Ir a Ajustes</a></div>`);
   if(!ok) return;
@@ -1334,6 +1377,7 @@ VIEWS.chat = V => {
     D.chat[uid()] = {de:yoNombre() || 'Alguien', c:miCargo(), dev:DEV, t:new Date().toISOString(), txt:x};
     const ks = vals(D.chat).sort((a, b) => a.t.localeCompare(b.t)); ks.slice(0, Math.max(0, ks.length - 400)).forEach(m => delete D.chat[m.id]);
     chatBorr = ''; t.value = ''; crece(); save(); chatPinta(); const b = $('#chm'); b.scrollTop = b.scrollHeight; t.focus(); };
+  const nf = $('#cntf'); if(nf) nf.onclick = async () => { try{ const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Avisos activados' : 'No se activaron los avisos'); }catch(e){} VIEWS.chat(V); };
   latido(); chatPinta(); crece();
 };
 
@@ -1367,6 +1411,7 @@ VIEWS.mas = V => {
   V.innerHTML = `<h1>Más</h1>
   <div class="card yo"><div class="avt">${esc((yoNombre() || '?')[0].toUpperCase())}</div><div style="flex:1;min-width:0"><b>${esc(yoNombre() || 'Sin nombre')}</b><div class="small mute">${esc([miCargo(), D.cfg.grupo].filter(Boolean).join(' · '))}</div></div><button class="sm" id="cNom">Cambiar</button></div>
   ${puedeInstalar() ? `<button class="card instb" id="mIns">${logo('ilogo')}<div style="flex:1;text-align:left"><b>Instalar la app</b><div class="small mute">Tenla en tu pantalla de inicio</div></div>${ic('download')}</button>` : ''}
+  ${g('Avisos', [['', 'bell', 'Recordatorios en el calendario', 'Avisan aunque la app esté cerrada: actividades, órdenes, aseo, visitas y cumpleaños']]).replace('href="#"', 'href="javascript:calendarioTodo()"')}
   ${g('Cronogramas', [
     ['ordenes', 'clip', 'Órdenes de culto', po ? `Próximo: ${po.titulo} · ${fCorta(po.fecha)}${faltanRoles(po).length ? ' · faltan ' + faltanRoles(po).length : ''}` : 'Quién dirige, himno, especial, predica…'],
     ['aseo', 'broom', 'Cronograma de aseo', pa ? `Próximo: ${fCorta(pa.fecha)} · ${aseoNom(pa).join(', ')}` : 'Encargados del aseo en cada fecha'],
