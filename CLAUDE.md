@@ -4,7 +4,7 @@ App web (PWA) en español para la directiva de jóvenes de una iglesia: jóvenes
 rol de servicio automático, tesorería, actas y tareas (sin informe al pastor, a pedido del usuario). Datos en localStorage del
 dispositivo (clave `dj.datos`; movimientos en `D.caja` con `fondo` general|misiones y `reemb` para gastos por reembolsar), respaldo en archivo JSON desde Ajustes.
 
-- Solo en GitHub (no publicar en Netlify).
+- Solo en GitHub (no publicar en Netlify). Publicada en GitHub Pages: https://luisito123blip.github.io/directiva-joven/ (rama main, repo público; se despliega sola al hacer push). Esperar el despliegue y revisarla antes de avisar.
 - `app.js` (vistas en `VIEWS`, rutas con hash), `styles.css`, `index.html`, `sw.js`, `manifest.webmanifest`, iconos.
 - Menú inferior con 5 módulos: Programación (`agenda`), Jóvenes, Cultos (`asistencia`), Visitas (`visitas`, datos en `D.visitas`), Finanzas (`caja`). Inicio y «Más» se abren desde la cabecera. Estados de joven: Nuevo/Activo/Inactivo (se migran Visitante/Alejado).
 - Orden de culto por defecto: Dirige, Himno, Especial, Peticiones, Ofrenda, Anuncio, Predica (`cfg.roles`; se migra el orden genérico anterior con `migrarRoles`). Tipo de culto por número de sábado en `cfg.tiposSab` (1.º misionero, 2.º pro-recepción, 3.º evangelístico, 4.º especial, 5.º sin culto). Turnos aceptan texto libre (pastores invitados). Vistas extra: `aseo` (`D.aseo`), `servicio` (registro de quién sirvió), `cumples` (.ics con recordatorios).
