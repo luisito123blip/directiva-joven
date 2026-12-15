@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 21;
+const APPV = 22;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -309,9 +309,9 @@ function bienvenida(V){
   </div>
   ${puedeInstalar() ? `<div class="card instc" style="margin-top:14px">${logo('ilogo')}<div style="flex:1;min-width:0"><b>Instala la app en tu celular</b><div class="small mute">Ábrela desde tu pantalla de inicio, a pantalla completa y sin internet.</div><div class="row" style="margin-top:8px"><button class="pri sm" id="wIns">Instalar</button></div></div></div>` : ''}
   <div class="row" style="justify-content:center;margin-top:14px"><button id="demo">Ver con datos de ejemplo</button>${ART ? '' : '<button id="unir">Ya tengo grupo: unirme a la directiva</button>'}</div>
-  <div class="feat">${[['cal', 'Programación anual'], ['users', 'Directorio de jóvenes'], ['check', 'Asistencia en segundos'], ['door', 'Seguimiento de visitas'], ['cash', 'Ofrendas y finanzas'], ['cake', 'Cumpleaños con recordatorio'], ['broom', 'Cronograma de aseo'], ['star', 'Semana juvenil']].map(([i, t]) => `<div>${ic(i)}<span>${t}</span></div>`).join('')}</div>
+  <div class="feat">${[['cal', 'Programación anual', 'agenda'], ['users', 'Directorio de jóvenes', 'jovenes'], ['check', 'Asistencia en segundos', 'asistencia'], ['door', 'Seguimiento de visitas', 'visitas'], ['cash', 'Ofrendas y finanzas', 'caja'], ['cake', 'Cumpleaños con recordatorio', 'cumples'], ['broom', 'Cronograma de aseo', 'aseo'], ['star', 'Semana juvenil', 'semana']].map(([i, t, r]) => `<button type="button" data-ir="${r}">${ic(i)}<span>${t}</span></button>`).join('')}</div>
   <p class="small mute" style="text-align:center">${ART ? 'Los datos se comparten con quienes tengan acceso a esta página.' : 'Los datos se guardan en este celular. Luego puedes compartirlos con la directiva desde Ajustes.'}</p>`;
-  const wi = $('#wIns'); if(wi) wi.onclick = instalar; $('#w1').onclick = editCfg; $('#w2').onclick = importarJovenes; $('#w3').onclick = () => go('rol'); $('#demo').onclick = demo; const u = $('#unir'); if(u) u.onclick = () => go('ajustes');
+  const wi = $('#wIns'); if(wi) wi.onclick = instalar; $$('[data-ir]', V).forEach(b => b.onclick = () => go(b.dataset.ir)); $('#w1').onclick = editCfg; $('#w2').onclick = importarJovenes; $('#w3').onclick = () => go('rol'); $('#demo').onclick = demo; const u = $('#unir'); if(u) u.onclick = () => go('ajustes');
 }
 VIEWS.inicio = V => {
   const js = J(), act = js.filter(j => j.estado !== 'Inactivo').length, ult = reunionesOrd()[0];

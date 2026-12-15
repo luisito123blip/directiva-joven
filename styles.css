@@ -182,3 +182,8 @@ body.gated{overflow:hidden}
 #gc input{margin-bottom:12px}
 .gno{display:block;width:100%;margin-top:10px;background:none!important;border:0!important;color:rgba(255,255,255,.8)!important;text-decoration:underline;font-size:14px;justify-content:center}
 .item.cmb .tx b{font-weight:600;white-space:normal}
+
+/* v22: accesos de la portada como botones; la entrada nunca bloquea los toques */
+.feat button{display:flex;gap:8px;align-items:center;font:inherit;font-size:13px;text-align:left;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 10px;cursor:pointer;width:100%;justify-content:flex-start}
+.feat button:active{transform:scale(.98);background:var(--soft)}
+#gate.out{pointer-events:none}
