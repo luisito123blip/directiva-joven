@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 27;
+const APPV = 28;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -17,6 +17,15 @@ const fHora = h => { if(!h) return ''; let [H, M] = h.split(':').map(Number); co
 const dias = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
 const money = n => (D.cfg.moneda || '$') + ' ' + (Math.round((+n || 0) * 100) / 100).toLocaleString('es', {minimumFractionDigits:0, maximumFractionDigits:2});
 const edad = s => { if(!s || s.startsWith('1900')) return null; const b = pd(s), t = new Date(); let e = t.getFullYear() - b.getFullYear(); if(t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) e--; return e; };
+const edadJ = j => { if(!j) return null; if(j.nac && !j.nac.startsWith('1900')) return edad(j.nac); if(j.edadN != null && j.edadN !== '' && j.edadF) return +j.edadN + Math.floor(dias(j.edadF, hoy()) / 365.25); return null; };
+function nacDe(d, m, y, e){ // día, mes, año (opcional) y edad (opcional) → {nac, edadN, edadF}
+  d = +d || 0; m = +m || 0; y = +y || 0; e = e === '' || e == null ? null : +e;
+  if(d && m){
+    if(!y && e != null){ const t = new Date(); y = t.getFullYear() - e - ((t.getMonth() + 1 < m || (t.getMonth() + 1 === m && t.getDate() < d)) ? 1 : 0); }
+    return {nac:`${y || 1900}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, edadN:null, edadF:null};
+  }
+  return {nac:'', edadN:e, edadF:e != null ? hoy() : null};
+}
 const COLORS = ['#7c3aed','#db2777','#0891b2','#059669','#d97706','#4f46e5','#c026d3','#0d9488','#e11d48','#2563eb'];
 const colorOf = s => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
 const ini = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase();
@@ -31,7 +40,7 @@ const DEF = () => ({
     tiposSab:['Culto misionero','Culto pro-recepción del Espíritu Santo','Culto evangelístico','Culto especial',''], porAseo:2,
     ministerios:['Alabanza','Ujieres','Danza','Multimedia','Evangelismo','Intercesión'],
     cargos:['Presidente','Vicepresidente','Secretario(a)','Tesorero(a)','Vocal']},
-  jovenes:{}, reuniones:{}, eventos:{}, caja:{}, actas:{}, tareas:{}, visitas:{}, aseo:{}, semanas:{}, directiva:{}, sugerencias:{}
+  jovenes:{}, reuniones:{}, eventos:{}, caja:{}, actas:{}, tareas:{}, visitas:{}, aseo:{}, semanas:{}, directiva:{}, sugerencias:{}, chat:{}, pres:{}
 });
 let D;
 const ROL_VIEJO = {'Dirección':'Dirige','Alabanza':'Himno','Oración':'Peticiones','Predicación':'Predica'};
@@ -83,6 +92,7 @@ const IC = {
   heart:'<path d="M12 20s-7.5-4.6-9.3-9.2C1.4 7.4 3.6 4 7 4c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.4 0 5.6 3.4 4.3 6.8C19.5 15.4 12 20 12 20z"/>',
   idea:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
   chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+  send:'<path d="M4 12l16-8-6 16-3-7z"/><path d="M11 13l9-9"/>',
   star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'
 };
 const ic = (n, c = 'ic') => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
@@ -96,7 +106,7 @@ const miCargo = () => LS.get('dj.cargo') || '';
 const quienTxt = (q, c) => [c, q].filter(Boolean).join(' ') || 'Alguien';
 const quienYo = () => quienTxt(yoNombre(), miCargo());
 const COLN = {jovenes:['la ficha de', 'jóvenes', 'users'], reuniones:['el culto', 'cultos', 'check'], eventos:['el evento', 'eventos', 'cal'], caja:['el movimiento de caja', 'movimientos de caja', 'cash'], actas:['el acta', 'actas', 'doc'], tareas:['la tarea', 'tareas', 'tasks'], visitas:['la visita a', 'visitas', 'door'], aseo:['el turno de aseo', 'turnos de aseo', 'broom'], semanas:['la semana juvenil', 'semanas juveniles', 'star'], cfg:['los ajustes del grupo', 'ajustes', 'gear'], directiva:['la directiva', 'directiva', 'users'], promesas:['las promesas misioneras', 'promesas', 'star'], sugerencias:['la sugerencia', 'sugerencias', 'idea']};
-function mapaLog(){ const m = mapa(); for(const k in m) if(k.startsWith('cambios~')) delete m[k]; return m; }
+function mapaLog(){ const m = mapa(); for(const k in m) if(/^(cambios|chat|pres)~/.test(k)) delete m[k]; return m; }
 function etiqueta(c, x){
   x = x || {};
   if(c === 'reuniones') return [x.tipo || 'Culto', x.fecha ? fFecha(x.fecha) : ''].filter(Boolean).join(' · ');
@@ -279,7 +289,7 @@ const tareasPend = () => vals(D.tareas).filter(t => !t.hecho).sort((a, b) => (a.
 
 /* ---------- Rutas ---------- */
 const NAV = [['agenda','Programa','cal'],['jovenes','Jóvenes','users'],['asistencia','Cultos','check'],['ordenes','Órdenes','clip'],['aseo','Aseo','broom'],['visitas','Visitas','door'],['caja','Finanzas','cash']];
-const NAV2 = [['simpatizantes','Simpatizantes','heart'],['buzon','Buzón de la directiva','idea'],['semana','Semana juvenil','star'],['cumples','Cumpleaños','cake'],['servicio','Registro de servicio','chart'],['misiones','Ofrendas misioneras','star'],['directiva','Directiva y actas','users'],['tareas','Tareas','tasks'],['ajustes','Ajustes','gear']];
+const NAV2 = [['chat','Chat de la directiva','chat'],['simpatizantes','Simpatizantes','heart'],['buzon','Buzón de la directiva','idea'],['semana','Semana juvenil','star'],['cumples','Cumpleaños','cake'],['servicio','Registro de servicio','chart'],['misiones','Ofrendas misioneras','star'],['directiva','Directiva y actas','users'],['tareas','Tareas','tasks'],['ajustes','Ajustes','gear']];
 const SUB = {joven:'jovenes', reunion:'asistencia', evento:'agenda', rol:'ordenes', semana:'agenda', misiones:'caja'};
 function route(){ const [r, id] = (location.hash.slice(1) || 'inicio').split('/'); return {r, id:id && decodeURIComponent(id)}; }
 const go = h => { location.hash = h; };
@@ -291,6 +301,7 @@ function render(){
   const nl = ([k, t, i], c = '') => `<a href="#${k}" class="${c} ${act === k ? 'on' : ''}">${ic(i)}<span>${t}</span></a>`;
   $('#nav').innerHTML = nl(['inicio', 'Inicio', 'home'], 'dsk') + NAV.map(x => nl(x)).join('') + `<div class="xnav"><span class="nlab">Cronogramas y herramientas</span>${NAV2.map(x => nl(x)).join('')}</div>`;
   $('#fab').hidden = true;
+  setTimeout(() => { ligero(); latido(); }, 0);
   (VIEWS[r] || VIEWS.inicio)(V, id);
 }
 const fab = fn => { const f = $('#fab'); f.hidden = false; f.onclick = fn; };
@@ -336,6 +347,7 @@ VIEWS.inicio = V => {
   const yo = yoNombre().split(' ')[0], verInst = puedeInstalar() && LS.get('dj.instOcu') !== '1';
   V.innerHTML = `<div class="hello"><h1>${hr < 12 ? 'Buenos días' : hr < 19 ? 'Buenas tardes' : 'Buenas noches'}${yo ? ', ' + esc(yo) : ''}</h1><p class="mute">${fh[0].toUpperCase() + fh.slice(1)} de ${new Date().getFullYear()}</p></div>
   ${verInst ? `<div class="card instc">${logo('ilogo')}<div style="flex:1;min-width:0"><b>Instala la app en tu celular</b><div class="small mute">Ábrela desde tu pantalla de inicio, a pantalla completa y sin internet.</div><div class="row" style="margin-top:8px"><button class="pri sm" id="iIns">Instalar</button><button class="sm" id="iOcu">Ahora no</button></div></div></div>` : ''}
+  ${enLinea() ? `<a class="card onl" href="#chat"><div style="flex:1;min-width:0"><div class="row" style="justify-content:space-between"><b>${ic('chat')} Directiva en la app</b><span class="btn sm">Abrir chat${chatNuevos() ? ` <span class="pill bad">${chatNuevos()}</span>` : ''}</span></div><div data-pres style="margin-top:8px">${presHtml()}</div></div></a>` : ''}
   <div class="card" id="hc" hidden></div>
   ${verPasos ? `<div class="card pasos"><div class="row" style="justify-content:space-between"><b>Primeros pasos · ${hechos} de ${ps.length}</b><button class="sm" id="pOcu">Ocultar</button></div><div class="bar" style="margin:8px 0 6px"><i style="width:${hechos / ps.length * 100}%"></i></div>${ps.map(([t, ok], i) => `<button class="paso ${ok ? 'ok' : ''}" data-paso="${i}"><span class="ck">${ok ? '✓' : i + 1}</span>${esc(t)}</button>`).join('')}</div>` : ''}
   <div class="grid g4" style="margin-bottom:12px">
@@ -391,9 +403,9 @@ VIEWS.jovenes = V => {
     else if(fJ.o === 'edad') l.sort((a, b) => (b.nac && !b.nac.startsWith('1900') ? b.nac : '0').localeCompare(a.nac && !a.nac.startsWith('1900') ? a.nac : '0'));
     else if(fJ.o === 'reciente') l.sort((a, b) => (b.alta || '').localeCompare(a.alta || ''));
     $('#jn').textContent = l.length === all.length ? `${all.length} jóvenes` : `${l.length} de ${all.length}`;
-    $('#jl').innerHTML = l.length ? `<div class="list">${l.map(j => `<div class="item" onclick="go('joven/${j.id}')">${av(j.nombre)}<div class="tx"><b>${esc(j.nombre)}</b><span>${[edad(j.nac) != null ? edad(j.nac) + ' años' : j.etapa === 'Adolescente' ? 'Adolescente' : '', condTxt(j), j.verificar ? '<b style="display:inline;color:var(--warn)">⚠ verificar</b>' : '', j.servidor ? '<b style="display:inline;font-weight:600;color:var(--ok)">Servidor</b>' : ''].filter(Boolean).join(' · ')}</span></div>${estPill(j.estado)}</div>`).join('')}</div>` : empty('users', all.length ? 'Nadie coincide con la búsqueda.' : 'Todavía no hay jóvenes registrados.', all.length ? '' : '<div class="row" style="justify-content:center"><button class="pri" onclick="importarJovenes()">Importar lista</button><button onclick="editJoven()">Agregar uno</button></div>');
+    $('#jl').innerHTML = l.length ? `<div class="list">${l.map(j => `<div class="item" onclick="go('joven/${j.id}')">${av(j.nombre)}<div class="tx"><b>${esc(j.nombre)}</b><span>${[edadJ(j) != null ? edadJ(j) + ' años' : j.etapa === 'Adolescente' ? 'Adolescente' : '', condTxt(j), j.verificar ? '<b style="display:inline;color:var(--warn)">⚠ verificar</b>' : '', j.servidor ? '<b style="display:inline;font-weight:600;color:var(--ok)">Servidor</b>' : ''].filter(Boolean).join(' · ')}</span></div>${estPill(j.estado)}</div>`).join('')}</div>` : empty('users', all.length ? 'Nadie coincide con la búsqueda.' : 'Todavía no hay jóvenes registrados.', all.length ? '' : '<div class="row" style="justify-content:center"><button class="pri" onclick="importarJovenes()">Importar lista</button><button onclick="editJoven()">Agregar uno</button></div>');
   };
-  V.innerHTML = `<div class="ph"><h1>Jóvenes</h1><div class="row"><button class="sm" id="cmj">${ic('heart')} Condición espiritual</button><button class="sm" id="imp">${ic('upload')} Importar</button><button class="sm" id="exp">${ic('download')} Exportar</button></div></div>
+  V.innerHTML = `<div class="ph"><h1>Jóvenes</h1><div class="row"><button class="sm" id="fmj">${ic('cake')} Cumpleaños y edades</button><button class="sm" id="cmj">${ic('heart')} Condición espiritual</button><button class="sm" id="imp">${ic('upload')} Importar</button><button class="sm" id="exp">${ic('download')} Exportar</button></div></div>
    <div class="mini">${[['Todos', all.length, 'Total'], ['Activo', cE('Activo'), 'Activos'], ['Nuevo', cE('Nuevo'), 'Nuevos'], ['Inactivo', cE('Inactivo'), 'Inactivos']].map(([e, n, l]) => `<button data-e="${e}" class="${fJ.e === e ? 'on' : ''}"><b>${n}</b><span>${l}</span></button>`).join('')}</div>
    ${all.filter(sinCond).length ? `<div class="card small" style="border-color:var(--warn);background:var(--warnb)"><b>${all.filter(sinCond).length} jóvenes no tienen registrada su condición espiritual</b> (bautizado, simpatizante, lleno del Espíritu Santo). Se necesita para el aseo, los órdenes de culto y la lista de simpatizantes. <button class="sm pri" onclick="condMasiva()" style="margin-top:6px">Marcar ahora</button></div>` : ''}
    <div class="tabs">${[['', 'Todos'], ...FCOND].map(([k, t, f]) => `<button class="${fJ.c === k ? 'on' : ''}" data-c="${k}">${t}${f ? ` <span class="mute">${all.filter(f).length}</span>` : ''}</button>`).join('')}</div>
@@ -404,7 +416,7 @@ VIEWS.jovenes = V => {
   $('#ord').onchange = e => { fJ.o = e.target.value; draw(); };
   $$('[data-e]', V).forEach(b => b.onclick = () => { fJ.e = b.dataset.e; VIEWS.jovenes(V); });
   $$('[data-c]', V).forEach(b => b.onclick = () => { fJ.c = b.dataset.c; VIEWS.jovenes(V); });
-  $('#imp').onclick = importarJovenes; $('#exp').onclick = exportarJovenes; $('#cmj').onclick = condMasiva;
+  $('#imp').onclick = importarJovenes; $('#exp').onclick = exportarJovenes; $('#cmj').onclick = condMasiva; $('#fmj').onclick = () => fechasMasiva(false);
   draw(); fab(() => editJoven());
 };
 
@@ -490,6 +502,24 @@ async function textoPDF(f){
   }
   return out.join('\n');
 }
+function fechasMasiva(soloFaltan){
+  const js = J().filter(j => j.estado !== 'Inactivo').filter(j => !soloFaltan || !j.nac || edadJ(j) == null).sort((a, b) => (!!a.nac - !!b.nac) || a.nombre.localeCompare(b.nombre, 'es'));
+  if(!js.length){ toast('Todos tienen su cumpleaños y edad'); return; }
+  const sel = (n, o, v) => `<select data-${n} style="min-height:38px;padding:4px 6px">${o.map(([k, t]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  const DD = [['', 'Día'], ...Array.from({length:31}, (_, i) => [i + 1, i + 1])], MM = [['', 'Mes'], ...MES.map((m, i) => [i + 1, m.slice(0, 3)])];
+  sheet(`<h2>Cumpleaños y edades</h2><p class="small mute" style="margin-top:0">Pon el día y el mes del cumpleaños de cada joven y cuántos años tiene. Con la edad, la app calcula el año de nacimiento.</p>
+  <div class="tbl" style="max-height:60vh"><table><thead><tr><th>Joven</th><th>Día</th><th>Mes</th><th>Edad</th></tr></thead><tbody>${js.map(j => `<tr data-fj="${j.id}"><td style="vertical-align:middle"><b>${esc(j.nombre)}</b></td><td>${sel('fd', DD, j.nac ? +j.nac.slice(8, 10) : '')}</td><td>${sel('fm', MM, j.nac ? +j.nac.slice(5, 7) : '')}</td><td><input data-fe type="number" inputmode="numeric" min="5" max="99" value="${edadJ(j) ?? ''}" style="width:64px;min-height:38px;padding:4px 6px"></td></tr>`).join('')}</tbody></table></div>
+  <div class="row end" style="margin-top:12px"><button data-x>Cancelar</button><button class="pri" data-g>Guardar</button></div>`, el => {
+    $('[data-x]', el).onclick = closeSheet;
+    $('[data-g]', el).onclick = () => { let n = 0;
+      $$('[data-fj]', el).forEach(tr => { const j = D.jovenes[tr.dataset.fj], d = $('[data-fd]', tr).value, m = $('[data-fm]', tr).value, e = $('[data-fe]', tr).value.trim();
+        const y0 = j.nac && !j.nac.startsWith('1900') && +j.nac.slice(8, 10) === +d && +j.nac.slice(5, 7) === +m && (e === '' || edad(j.nac) === +e) ? j.nac.slice(0, 4) : '';
+        const r = nacDe(d, m, y0, e); if(r.nac === (j.nac || '') && (r.edadN ?? null) === (j.edadN ?? null)) return;
+        if(!r.nac && r.edadN == null && !j.nac && j.edadN == null) return;
+        Object.assign(j, r); n++; });
+      closeSheet(); save(); render(); toast(n ? `Datos guardados de ${n} joven(es)` : 'Sin cambios'); };
+  });
+}
 function condMasiva(){
   const js = J().filter(j => j.estado !== 'Inactivo').sort((a, b) => sinCond(b) - sinCond(a) || a.nombre.localeCompare(b.nombre, 'es'));
   sheet(`<h2>Condición espiritual</h2><p class="small mute" style="margin-top:0">Marca a cada joven. Solo los bautizados hacen aseo y solo los bautizados y llenos del Espíritu Santo sirven en el culto.</p>
@@ -546,9 +576,9 @@ function exportarJovenes(){
     <button class="item" id="ex3">${ic('wa')}<div class="tx"><b>Compartir lista</b><span>Texto para WhatsApp</span></div></button></div><div class="row end"><button data-x>Cerrar</button></div>`, el => {
     $('[data-x]', el).onclick = closeSheet;
     $('#ex1', el).onclick = () => { const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const rows = [['Nombre', 'Celular', 'Fecha de nacimiento', 'Edad', 'Estado', 'Etapa', 'Estado civil', 'Bautizado', 'Lleno del Espíritu Santo', 'Simpatizante', 'Servidor activo', 'Ministerios', 'Puede servir en', 'En el grupo desde', 'Por verificar', 'Notas'], ...js.map(j => [j.nombre, j.tel, j.nac ? (j.nac.startsWith('1900') ? j.nac.slice(8) + '/' + j.nac.slice(5, 7) : j.nac.split('-').reverse().join('/')) : '', edad(j.nac) ?? '', j.estado || 'Activo', j.etapa || 'Joven', j.civil || '', si(j.bautizado), si(j.espiritu), si(esSimp(j)), si(j.servidor), (j.ministerios || []).join(', '), (j.roles || []).join(', '), j.alta ? j.alta.split('-').reverse().join('/') : '', si(j.verificar), j.notas])];
+      const rows = [['Nombre', 'Celular', 'Fecha de nacimiento', 'Edad', 'Estado', 'Etapa', 'Estado civil', 'Bautizado', 'Lleno del Espíritu Santo', 'Simpatizante', 'Servidor activo', 'Ministerios', 'Puede servir en', 'En el grupo desde', 'Por verificar', 'Notas'], ...js.map(j => [j.nombre, j.tel, j.nac ? (j.nac.startsWith('1900') ? j.nac.slice(8) + '/' + j.nac.slice(5, 7) : j.nac.split('-').reverse().join('/')) : '', edadJ(j) ?? '', j.estado || 'Activo', j.etapa || 'Joven', j.civil || '', si(j.bautizado), si(j.espiritu), si(esSimp(j)), si(j.servidor), (j.ministerios || []).join(', '), (j.roles || []).join(', '), j.alta ? j.alta.split('-').reverse().join('/') : '', si(j.verificar), j.notas])];
       descargar(`jovenes-${hoy()}.csv`, new Blob(['﻿' + rows.map(r => r.map(q).join(';')).join('\r\n')], {type:'text/csv'}), 'Jóvenes'); closeSheet(); };
-    $('#ex2', el).onclick = () => { closeSheet(); imprimirTabla(`Directorio de jóvenes — ${D.cfg.grupo}`, ['#', 'Nombre', 'Celular', 'Cumpleaños', 'Edad', 'Estado'], js.map((j, i) => [i + 1, j.nombre, j.tel || '', j.nac ? fCorta(j.nac) : '', edad(j.nac) ?? '', j.estado || 'Activo'])); };
+    $('#ex2', el).onclick = () => { closeSheet(); imprimirTabla(`Directorio de jóvenes — ${D.cfg.grupo}`, ['#', 'Nombre', 'Celular', 'Cumpleaños', 'Edad', 'Estado'], js.map((j, i) => [i + 1, j.nombre, j.tel || '', j.nac ? fCorta(j.nac) : '', edadJ(j) ?? '', j.estado || 'Activo'])); };
     $('#ex3', el).onclick = () => compartir('Jóvenes', `*${D.cfg.grupo}* — Jóvenes (${js.length})\n\n` + js.map((j, i) => `${i + 1}. ${j.nombre}${j.tel ? ' — ' + j.tel : ''}`).join('\n'));
   });
 }
@@ -564,7 +594,10 @@ function editJoven(id, pre = {}){
   form(id ? (j.bautizado ? 'Editar joven' : 'Editar simpatizante') : pre.simp ? 'Nuevo simpatizante' : 'Nuevo joven', [
     {k:'nombre', label:'Nombre completo', req:true},
     {k:'tel', label:'Celular (con código de país para WhatsApp)', type:'tel', ph:'+57 300 123 4567'},
-    {k:'nac', label:'Fecha de nacimiento', type:'date', half:true},
+    {k:'cd', label:'Cumpleaños: día', type:'select', opts:[['', '—'], ...Array.from({length:31}, (_, i) => String(i + 1))], half:true},
+    {k:'cm', label:'Mes', type:'select', opts:[['', '—'], ...MES.map((m, i) => [String(i + 1), m[0].toUpperCase() + m.slice(1)])], half:true},
+    {k:'cy', label:'Año de nacimiento (si lo sabes)', type:'number', half:true, ph:'Ej.: 2006'},
+    {k:'ce', label:'¿Cuántos años tiene?', type:'number', half:true, ph:'Ej.: 17'},
     {k:'estado', label:'Estado', type:'select', opts:EST, half:true},
     {k:'etapa', label:'Etapa', type:'select', opts:['Joven', 'Adolescente'], half:true},
     {k:'civil', label:'Estado civil', type:'select', opts:[['', '—'], 'Soltero/a', 'Casado/a', 'Unión libre', 'Viudo/a', 'Separado/a'], half:true},
@@ -581,7 +614,7 @@ function editJoven(id, pre = {}){
     {k:'acudiente', label:'Padre, madre o acudiente (y teléfono)'},
     {k:'notas', label:'Notas y peticiones de oración', type:'textarea'},
     {k:'verificar', label:'Hay datos por verificar', type:'bool'}
-  ], {...j, cond:j.nombre ? condDe(j) : pre.simp ? 's' : '?'}, o => { const c = o.cond; delete o.cond; if(c === '?'){ o.bautizado = null; o.espiritu = null; } else { o.bautizado = c[0] === 'b'; o.espiritu = c.includes('l'); } if(o.servidor && !(o.bautizado && o.espiritu)){ o.servidor = false; toast('Solo los bautizados y llenos del Espíritu Santo pueden ser servidores'); } const k = id || uid(); D.jovenes[k] = {...(D.jovenes[k] || {}), ...o}; if(!id){ toast('Joven agregado'); } }, id ? () => { delete D.jovenes[id]; go('jovenes'); } : null);
+  ], {...j, cond:j.nombre ? condDe(j) : pre.simp ? 's' : '?', ...(j.nac ? {cd:String(+j.nac.slice(8, 10)), cm:String(+j.nac.slice(5, 7)), cy:j.nac.startsWith('1900') ? '' : j.nac.slice(0, 4)} : {}), ce:edadJ(j) ?? ''}, o => { if(o.cy && (o.cy < 1920 || o.cy > new Date().getFullYear())){ toast('Revisa el año de nacimiento'); o.cy = ''; } Object.assign(o, nacDe(o.cd, o.cm, o.cy, o.ce)); delete o.cd; delete o.cm; delete o.cy; delete o.ce; const c = o.cond; delete o.cond; if(c === '?'){ o.bautizado = null; o.espiritu = null; } else { o.bautizado = c[0] === 'b'; o.espiritu = c.includes('l'); } if(o.servidor && !(o.bautizado && o.espiritu)){ o.servidor = false; toast('Solo los bautizados y llenos del Espíritu Santo pueden ser servidores'); } const k = id || uid(); D.jovenes[k] = {...(D.jovenes[k] || {}), ...o}; if(!id){ toast('Joven agregado'); } }, id ? () => { delete D.jovenes[id]; go('jovenes'); } : null);
 }
 VIEWS.joven = (V, id) => {
   const j = D.jovenes[id]; if(!j){ go('jovenes'); return; }
@@ -593,7 +626,7 @@ VIEWS.joven = (V, id) => {
   <div class="row" style="margin-bottom:12px">${j.tel ? `<a class="btn pri" target="_blank" rel="noopener" href="${waLink(j.tel)}">${ic('wa')} WhatsApp</a><a class="btn" href="tel:${esc(j.tel.replace(/\s/g, ''))}">${ic('phone')} Llamar</a>` : ''}<button id="ed">Editar</button></div>
   <div class="grid" style="margin-bottom:12px"><div class="stat"><b>${pct}%</b><span>asistencia (${pres.length} de ${rs.length})</span></div><div class="stat"><b style="color:${fs >= D.cfg.faltas ? 'var(--bad)' : 'inherit'}">${fs}</b><span>faltas seguidas</span></div></div>
   <div class="card"><dl class="kv">
-    ${j.nac ? `<dt>Nacimiento</dt><dd>${fFecha(j.nac).replace(/^\S+ /, '')}${j.nac.startsWith('1900') ? ' (año sin registrar)' : ` ${pd(j.nac).getFullYear()} (${edad(j.nac)} años)`}</dd>` : ''}
+    ${j.nac ? `<dt>Nacimiento</dt><dd>${fFecha(j.nac).replace(/^\S+ /, '')}${j.nac.startsWith('1900') ? ' (año sin registrar)' : ` ${pd(j.nac).getFullYear()} (${edadJ(j)} años)`}</dd>` : ''}
     ${j.tel ? `<dt>Celular</dt><dd>${esc(j.tel)}</dd>` : ''}
     ${j.fbau ? `<dt>Bautismo</dt><dd>${fFecha(j.fbau)} ${pd(j.fbau).getFullYear()}</dd>` : ''}
     ${j.alta ? `<dt>En el grupo desde</dt><dd>${fCorta(j.alta)} ${pd(j.alta).getFullYear()}</dd>` : ''}
@@ -877,6 +910,16 @@ const semanaMes = f => Math.ceil(pd(f).getDate() / 7); // 1.º, 2.º… sábado 
 const tipoSab = f => (D.cfg.tiposSab || [])[semanaMes(f) - 1] || '';
 VIEWS.rol = () => go('ordenes');
 
+const anios = l => [...new Set(l.map(x => x.fecha.slice(0, 4)))].sort().reverse();
+const segTabs = (k, l) => `<div class="seg">${l.map(([v, t, n]) => `<button class="${k === v ? 'on' : ''}" data-sg2="${v}">${t}${n != null ? ` <span>${n}</span>` : ''}</button>`).join('')}</div>`;
+let hO = {t:'prox', y:'', q:''}, hA = {t:'prox', y:'', q:''};
+function histFiltro(l, h, txt){ const ys = anios(l); if(!h.y || !ys.includes(h.y)) h.y = ys[0] || ''; const q = normN(h.q); return {ys, l:l.filter(x => x.fecha.startsWith(h.y) && (!q || normN(txt(x)).includes(q)))}; }
+const histBar = (h, ys, ph) => `<div class="row" style="flex-wrap:nowrap;margin-bottom:10px"><select data-hy style="width:auto;flex:none">${ys.map(y => `<option ${y === h.y ? 'selected' : ''}>${y}</option>`).join('')}</select><input data-hq type="search" placeholder="${ph}" value="${esc(h.q)}" style="flex:1"></div>`;
+function bindHist(V, h, again){
+  $$('[data-sg2]', V).forEach(b => b.onclick = () => { h.t = b.dataset.sg2; again(); });
+  const y = $('[data-hy]', V); if(y) y.onchange = () => { h.y = y.value; again(); };
+  const q = $('[data-hq]', V); if(q) q.oninput = () => { h.q = q.value; const p = q.selectionStart; again(); const i = $('[data-hq]', V); i.focus(); i.setSelectionRange(p, p); };
+}
 /* Órdenes de culto: se llenan a mano */
 const esOrden = e => !e.especial && (esCulto(e) || Object.keys(e.roles || {}).some(r => rolNames(e.roles[r])));
 const ordRoles = e => [...new Set([...D.cfg.roles, ...Object.keys(e.roles || {}).filter(r => rolNames(e.roles[r]))])];
@@ -899,13 +942,16 @@ VIEWS.ordenes = V => {
   const fut = all.filter(e => e.fecha >= hoy()), pas = all.filter(e => e.fecha < hoy()).reverse(), inc = fut.filter(e => faltanRoles(e).length);
   V.innerHTML = phd('Órdenes de culto', 'Llena a mano el orden de cada culto y compártelo con los que participan.', `<button class="pri" id="no">${ic('plus')} Nuevo orden de culto</button>${fut.length ? `<button id="sho">${ic('share')} Compartir</button><button id="pro">${ic('print')} Imprimir</button>` : ''}`)
   + kpis([[fut.length, 'próximos cultos'], [inc.length, 'por completar', inc.length ? 'warn' : ''], [fut.filter(e => e.fecha.slice(0, 7) === hoy().slice(0, 7)).length, 'en este mes'], [pas.length, 'anteriores']])
-  + `<p class="small mute nota">Orden: ${D.cfg.roles.map(esc).join(' · ')}. Solo sirven los bautizados y llenos del Espíritu Santo; en cada turno salen primero quienes lo tienen marcado en su ficha. En «Predica» también puedes escribir un pastor invitado.</p>`
-  + (fut.length ? grupoMes(fut).map(([m, l]) => `<h2>${mesTit(m)}</h2><div class="ocs">${l.map(ordCard).join('')}</div>`).join('') : empty('clip', 'No hay órdenes de culto próximos. Crea el del próximo culto y escribe quién participa en cada parte.', '<button class="pri" id="no2">Crear orden de culto</button>'))
-  + (pas.length ? `<button class="sm" id="vpo" style="margin-top:16px">${verOrdPas ? 'Ocultar' : 'Ver'} cultos anteriores (${pas.length})</button>${verOrdPas ? `<div class="ocs" style="margin-top:10px">${pas.slice(0, 30).map(ordCard).join('')}</div>` : ''}` : '');
+  + segTabs(hO.t, [['prox', 'Próximos', fut.length], ['hist', 'Historial', pas.length]])
+  + (hO.t === 'hist' ? (() => { const {ys, l} = histFiltro(pas, hO, e => e.titulo + ' ' + rolNames(Object.values(e.roles || {}).flat())); return pas.length ? histBar(hO, ys, 'Buscar por joven o culto') + `<div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="small mute">${l.length} cultos en ${hO.y}</span><button class="sm" id="prh">${ic('print')} Imprimir historial</button></div>` + (l.length ? grupoMes(l).map(([m, g]) => `<h2>${mesTit(m)}</h2><div class="ocs">${g.map(ordCard).join('')}</div>`).join('') : '<p class="mute" style="text-align:center">Nada con esa búsqueda.</p>') : empty('clip', 'Aún no hay cultos pasados en el historial.', ''); })() : '')
+  + (hO.t === 'hist' ? '' : `<p class="small mute nota">Orden: ${D.cfg.roles.map(esc).join(' · ')}. Solo sirven los bautizados y llenos del Espíritu Santo; en cada turno salen primero quienes lo tienen marcado en su ficha. En «Predica» también puedes escribir un pastor invitado.</p>`)
+  + (hO.t === 'hist' ? '' : fut.length ? grupoMes(fut).map(([m, l]) => `<h2>${mesTit(m)}</h2><div class="ocs">${l.map(ordCard).join('')}</div>`).join('') : empty('clip', 'No hay órdenes de culto próximos. Crea el del próximo culto y escribe quién participa en cada parte.', '<button class="pri" id="no2">Crear orden de culto</button>'))
+  ;
   fab(() => editOrden()); $('#no').onclick = () => editOrden(); const n2 = $('#no2'); if(n2) n2.onclick = () => editOrden();
   $$('[data-oe]', V).forEach(b => b.onclick = () => editOrden(b.dataset.oe));
   $$('[data-os]', V).forEach(b => b.onclick = () => compartir('Orden de culto', ordenTexto({id:b.dataset.os, ...D.eventos[b.dataset.os]})));
-  const vp = $('#vpo'); if(vp) vp.onclick = () => { verOrdPas = !verOrdPas; VIEWS.ordenes(V); };
+  bindHist(V, hO, () => VIEWS.ordenes(V));
+  const ph = $('#prh'); if(ph) ph.onclick = () => { const {l} = histFiltro(pas, hO, e => e.titulo + ' ' + rolNames(Object.values(e.roles || {}).flat())); imprimirTabla('Historial de órdenes de culto ' + hO.y, ['Fecha', 'Culto', ...D.cfg.roles], l.slice().reverse().map(e => [fCorta(e.fecha), e.titulo, ...D.cfg.roles.map(r => rolNames(e.roles?.[r]) || '')])); };
   const sh = $('#sho'); if(sh) sh.onclick = () => compartir('Órdenes de culto', `*${D.cfg.grupo}*${D.cfg.iglesia ? ' — ' + D.cfg.iglesia : ''}\n📋 *ÓRDENES DE CULTO*\n\n` + fut.slice(0, 8).map(ordenBloque).join('\n\n') + '\n\nSi no puedes cumplir tu parte, avisa con tiempo a la directiva. ¡Dios les bendiga! 🙏');
   const pr = $('#pro'); if(pr) pr.onclick = () => imprimirTabla('Órdenes de culto', ['Fecha', 'Culto', ...D.cfg.roles], fut.map(e => [fCorta(e.fecha) + (e.hora ? ' ' + fHora(e.hora) : ''), e.titulo, ...D.cfg.roles.map(r => rolNames(e.roles?.[r]) || '')]));
 };
@@ -1014,15 +1060,17 @@ VIEWS.aseo = V => {
   const fila = a => `<div class="item" data-as="${a.id}" style="align-items:flex-start">${fbox(a.fecha)}<div class="tx"><b>${esc(aseoNom(a).join(', ')) || '—'}</b><span>${DIA[pd(a.fecha).getDay()]}${a.hora ? ' · ' + fHora(a.hora) : ''}${a.area ? ' · ' + esc(a.area) : ''}</span>${a.notas ? `<span style="display:block">${esc(a.notas)}</span>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><button class="sm pill ${a.hecho ? 'ok' : a.fecha < hoy() ? 'bad' : ''}" data-ah="${a.id}" style="min-height:30px;border:0">${a.hecho ? '✓ Hecho' : a.fecha < hoy() ? 'No marcado' : 'Pendiente'}</button>${a.fecha >= hoy() ? `<div class="row" style="gap:4px">${(a.personas || []).filter(k => D.jovenes[k]?.tel).map(k => `<a class="btn sm" onclick="event.stopPropagation()" target="_blank" rel="noopener" title="Recordar a ${esc(jn(k))}" href="${waLink(D.jovenes[k].tel, `¡Hola ${jn(k).split(' ')[0]}! Te recordamos que el ${fFecha(a.fecha)}${a.hora ? ' a las ' + fHora(a.hora) : ''} te toca el *aseo*${a.area ? ' (' + a.area + ')' : ''}. ¡Dios te bendiga! 🙏`)}">${ic('wa')}</a>`).join('')}</div>` : ''}</div></div>`;
   V.innerHTML = phd('Cronograma de aseo', 'Asigna a mano quién hace el aseo en cada fecha y compártelo con el grupo.', `<button class="pri" id="na">${ic('plus')} Nuevo turno</button>${fut.length ? `<button id="sha">${ic('share')} Compartir</button><button id="pra">${ic('print')} Imprimir</button>` : ''}`)
   + kpis([[fut.length, 'próximos turnos'], [pas.filter(a => !a.hecho).length, 'sin marcar como hechos', pas.some(a => !a.hecho) ? 'warn' : ''], [aseoJ().length, 'pueden hacer aseo'], [sinT.length, 'sin turno este año']])
-  + (J().some(sinCond) ? `<div class="card small" style="border-color:var(--warn);background:var(--warnb)">${J().filter(sinCond).length} jóvenes no tienen registrada su condición espiritual; mientras tanto aparecen para elegir. <button class="sm pri" onclick="condMasiva()" style="margin-top:6px">Marcar condición espiritual</button></div>` : '')
-  + (fut.length ? grupoMes(fut).map(([m, l]) => `<h2>${mesTit(m)}</h2><div class="list">${l.map(fila).join('')}</div>`).join('') : empty('broom', 'No hay turnos de aseo próximos. Agrega cada fecha y elige a los encargados.', '<button class="pri" id="na2">Agregar turno</button>'))
-  + (sinT.length && aseoJ().length ? `<div class="card small"><b>Aún no han tenido turno este año (${sinT.length}):</b> ${sinT.map(j => esc(j.nombre)).join(', ')}</div>` : '')
-  + `<p class="small mute nota">Hacen aseo los bautizados (llenos o no del Espíritu Santo); los simpatizantes no. Para sacar a alguien, marca «No incluir en el aseo» en su ficha.</p>`
-  + (pas.length ? `<button class="sm" id="vp" style="margin-top:6px">${verAseoPas ? 'Ocultar' : 'Ver'} turnos anteriores (${pas.length})</button>${verAseoPas ? `<div class="list" style="margin-top:10px">${pas.map(fila).join('')}</div>` : ''}` : '');
+  + segTabs(hA.t, [['prox', 'Próximos', fut.length], ['hist', 'Historial', pas.length]])
+  + (hA.t === 'hist' ? (() => { const {ys, l} = histFiltro(pas, hA, a => aseoNom(a).join(' ') + ' ' + (a.area || '')); return pas.length ? histBar(hA, ys, 'Buscar por joven o área') + `<div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="small mute">${l.length} turnos en ${hA.y} · ${l.filter(a => a.hecho).length} hechos</span><button class="sm" id="pah">${ic('print')} Imprimir historial</button></div>` + (l.length ? grupoMes(l).map(([m, g]) => `<h2>${mesTit(m)}</h2><div class="list">${g.map(fila).join('')}</div>`).join('') : '<p class="mute" style="text-align:center">Nada con esa búsqueda.</p>') : empty('broom', 'Aún no hay turnos pasados en el historial.', ''); })() : '')
+  + (hA.t !== 'hist' && J().some(sinCond) ? `<div class="card small" style="border-color:var(--warn);background:var(--warnb)">${J().filter(sinCond).length} jóvenes no tienen registrada su condición espiritual; mientras tanto aparecen para elegir. <button class="sm pri" onclick="condMasiva()" style="margin-top:6px">Marcar condición espiritual</button></div>` : '')
+  + (hA.t === 'hist' ? '' : fut.length ? grupoMes(fut).map(([m, l]) => `<h2>${mesTit(m)}</h2><div class="list">${l.map(fila).join('')}</div>`).join('') : empty('broom', 'No hay turnos de aseo próximos. Agrega cada fecha y elige a los encargados.', '<button class="pri" id="na2">Agregar turno</button>'))
+  + (hA.t !== 'hist' && sinT.length && aseoJ().length ? `<div class="card small"><b>Aún no han tenido turno este año (${sinT.length}):</b> ${sinT.map(j => esc(j.nombre)).join(', ')}</div>` : '')
+  + (hA.t === 'hist' ? '' : `<p class="small mute nota">Hacen aseo los bautizados (llenos o no del Espíritu Santo); los simpatizantes no. Para sacar a alguien, marca «No incluir en el aseo» en su ficha.</p>`);
   fab(() => editAseo()); $('#na').onclick = () => editAseo(); const n2 = $('#na2'); if(n2) n2.onclick = () => editAseo();
   $$('[data-as]', V).forEach(b => b.onclick = () => editAseo(b.dataset.as));
   $$('[data-ah]', V).forEach(b => b.onclick = e => { e.stopPropagation(); const a = D.aseo[b.dataset.ah]; a.hecho = !a.hecho; save(); render(); });
-  const vp = $('#vp'); if(vp) vp.onclick = () => { verAseoPas = !verAseoPas; VIEWS.aseo(V); };
+  bindHist(V, hA, () => VIEWS.aseo(V));
+  const ph = $('#pah'); if(ph) ph.onclick = () => { const {l} = histFiltro(pas, hA, a => aseoNom(a).join(' ') + ' ' + (a.area || '')); imprimirTabla('Historial de aseo ' + hA.y, ['Fecha', 'Encargados', 'Área', 'Realizado'], l.slice().reverse().map(a => [fFecha(a.fecha), aseoNom(a).join(', '), a.area || '', a.hecho ? 'Sí' : 'No'])); };
   const sh = $('#sha'); if(sh) sh.onclick = () => compartir('Cronograma de aseo', `*${D.cfg.grupo}* — Cronograma de aseo\n\n${fut.map(aseoTexto).join('\n')}\n\nSi no puedes en tu fecha, cambia con otro joven y avisa a la directiva. ¡Gracias por servir! 🙌`);
   const pa = $('#pra'); if(pa) pa.onclick = () => imprimirTabla('Cronograma de aseo', ['Fecha', 'Encargados', 'Área', 'Indicaciones'], fut.map(a => [fFecha(a.fecha) + (a.hora ? ' ' + fHora(a.hora) : ''), aseoNom(a).join(', '), a.area || '', a.notas || '']));
 };
@@ -1088,11 +1136,11 @@ VIEWS.cumples = V => {
   V.innerHTML = `<button class="sm" onclick="go('mas')">${ic('back')} Más</button>
   <h1 style="margin-top:12px">Cumpleaños</h1>
   <div class="card" style="background:linear-gradient(135deg,var(--soft),var(--card))"><div class="row">${ic('bell')}<div style="flex:1;min-width:190px"><b>Recordatorios</b><div class="small mute">Agrega todos los cumpleaños al calendario de tu celular: te avisará el día anterior y el mismo día, cada año. La app también te avisa al abrirla.</div></div></div>
-    <div class="row" style="margin-top:10px"><button class="pri" id="ics">${ic('cal')} Agregar al calendario</button>${perm === 'default' ? `<button id="ntf">${ic('bell')} Activar avisos</button>` : ''}<button id="shm">${ic('share')} Cumpleañeros del mes</button></div></div>
+    <div class="row" style="margin-top:10px"><button class="pri" onclick="fechasMasiva(false)">${ic('cake')} Ingresar cumpleaños y edades</button><button id="ics">${ic('cal')} Agregar al calendario</button>${perm === 'default' ? `<button id="ntf">${ic('bell')} Activar avisos</button>` : ''}<button id="shm">${ic('share')} Cumpleañeros del mes</button></div></div>
   <h2>Próximos 30 días</h2>
   ${pr.length ? `<div class="list">${pr.map(fila).join('')}</div>` : '<div class="card mute small">Nadie cumple años en los próximos 30 días.</div>'}
   ${MES.map((_, k) => (m0 + k) % 12).filter(i => porMes[i].length).map(i => `<h2>${capM(i)} <span class="mute" style="font-weight:500">(${porMes[i].length})</span></h2><div class="list">${porMes[i].map(fila).join('')}</div>`).join('')}
-  ${sin.length ? `<div class="card small" style="margin-top:14px">Falta la fecha de nacimiento de ${sin.length}: ${sin.map(j => `<a href="#joven/${j.id}">${esc(j.nombre)}</a>`).join(', ')}.</div>` : ''}`;
+  ${sin.length ? `<div class="card small" style="margin-top:14px"><button class="sm pri" onclick="fechasMasiva(true)" style="margin-bottom:6px">Completar los que faltan</button><br>Falta la fecha de nacimiento de ${sin.length}: ${sin.map(j => `<a href="#joven/${j.id}">${esc(j.nombre)}</a>`).join(', ')}.</div>` : ''}`;
   $('#ics').onclick = async () => { const c = cumplesICS(); if(!c.n){ toast('Nadie tiene fecha de nacimiento registrada'); return; } if(await descargar('cumpleanos-ministerio-ad.ics', new Blob([c.txt], {type:'text/calendar'}), 'Cumpleaños')) toast(`${c.n} cumpleaños listos: abre el archivo para agregarlos al calendario`); };
   const nt = $('#ntf'); if(nt) nt.onclick = async () => { try{ const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Avisos activados' : 'No se activaron los avisos'); }catch(e){} render(); };
   $('#shm').onclick = () => compartir('Cumpleañeros', `*${D.cfg.grupo}*\n🎂 Cumpleañeros de ${MES[m0]}\n\n${porMes[m0].length ? porMes[m0].map(j => `• ${pd(j.nac).getDate()} — ${j.nombre}`).join('\n') : 'Este mes no hay cumpleañeros.'}\n\n¡Felicidades! Dios les bendiga 🙌`);
@@ -1142,15 +1190,17 @@ VIEWS.visitas = V => {
   if(fV.t === 'cron') body = prog.length ? [['Atrasadas', atr], ['Próximos 7 días', sem], ['Más adelante', luego]].filter(([, l]) => l.length).map(([t, l]) => `<h2>${t} <span class="mute" style="font-weight:500">(${l.length})</span></h2><div class="list">${l.map(visitaItem).join('')}</div>`).join('')
     : empty('door', 'No hay visitas programadas. Programa a quién van a visitar, la fecha y quiénes irán.', '<button class="pri" id="nv1">Programar visita</button>');
   else if(fV.t === 'sug') body = nSug ? chips('Jóvenes nuevos sin visitar', 'Toca un nombre para programar su visita.', sinVisita, 'Joven nuevo') + chips(`Faltaron a ${D.cfg.faltas} reuniones o más`, 'No tienen visita programada ni reciente.', ries, 'Visita en casa') + chips('Simpatizantes sin visita en 30 días', 'Dales seguimiento hasta el bautismo.', simp, 'Simpatizante') : empty('door', 'Por ahora nadie necesita visita: todos tienen una programada o reciente.', '');
-  else { const q = normN(fV.q), l = hech.filter(v => (fV.f === 'Todas' || v.tipo === fV.f) && (!q || normN(`${v.nombre} ${v.encargado || ''} ${v.notas || ''}`).includes(q)));
-    body = `<input class="search" id="vq" type="search" placeholder="Buscar por persona, quién fue o notas" value="${esc(fV.q)}"><div class="tabs">${['Todas', ...VTIPOS].map(t => `<button class="${fV.f === t ? 'on' : ''}" data-f="${t}">${t}</button>`).join('')}</div>` + (l.length ? `<div class="list">${l.map(visitaItem).join('')}</div>` : '<p class="mute" style="text-align:center">No hay visitas realizadas con ese filtro.</p>'); }
+  else { const ys = anios(hech); if(!fV.y || !ys.includes(fV.y)) fV.y = ys[0] || ''; const q = normN(fV.q), l = hech.filter(v => v.fecha.startsWith(fV.y) && (fV.f === 'Todas' || v.tipo === fV.f) && (!q || normN(`${v.nombre} ${v.encargado || ''} ${v.notas || ''}`).includes(q)));
+    body = !hech.length ? empty('door', 'Aún no hay visitas realizadas. Cuando hagan una, márcala como realizada y quedará aquí.', '') : `<div class="row" style="flex-wrap:nowrap;margin-bottom:10px"><select id="vy" style="width:auto;flex:none">${ys.map(y => `<option ${y === fV.y ? 'selected' : ''}>${y}</option>`).join('')}</select><input id="vq" type="search" placeholder="Buscar por persona, quién fue o notas" value="${esc(fV.q)}" style="flex:1"></div><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="small mute">${l.length} visitas en ${fV.y}</span><button class="sm" id="pvh">${ic('print')} Imprimir historial</button></div><div class="tabs">${['Todas', ...VTIPOS].map(t => `<button class="${fV.f === t ? 'on' : ''}" data-f="${t}">${t}</button>`).join('')}</div>` + (l.length ? `<div class="list">${l.map(visitaItem).join('')}</div>` : '<p class="mute" style="text-align:center">No hay visitas realizadas con ese filtro.</p>'); }
   V.innerHTML = phd('Visitas', 'Cronograma de a quién se visita, cuándo y quiénes van. Al terminar, márcala como realizada.', `<button class="pri" id="nv">${ic('plus')} Programar visita</button>${prog.length ? `<button id="shv">${ic('share')} Compartir</button><button id="prv">${ic('print')} Imprimir</button>` : ''}`)
   + kpis([[prog.length, 'programadas'], [atr.length, 'atrasadas', atr.length ? 'bad' : ''], [hech.filter(v => v.fecha.slice(0, 7) === hoy().slice(0, 7)).length, 'realizadas este mes'], [nSug, 'por visitar', nSug ? 'warn' : '']])
-  + `<div class="seg">${[['cron', 'Cronograma', prog.length], ['sug', 'Por visitar', nSug], ['hist', 'Realizadas', hech.length]].map(([k, t, n]) => `<button class="${fV.t === k ? 'on' : ''}" data-vt="${k}">${t} <span>${n}</span></button>`).join('')}</div>` + body;
+  + `<div class="seg">${[['cron', 'Cronograma', prog.length], ['sug', 'Por visitar', nSug], ['hist', 'Historial', hech.length]].map(([k, t, n]) => `<button class="${fV.t === k ? 'on' : ''}" data-vt="${k}">${t} <span>${n}</span></button>`).join('')}</div>` + body;
   fab(() => editVisita()); $('#nv').onclick = () => editVisita(); const n1 = $('#nv1'); if(n1) n1.onclick = () => editVisita();
   $$('[data-vt]', V).forEach(b => b.onclick = () => { fV.t = b.dataset.vt; VIEWS.visitas(V); });
   const vq = $('#vq'); if(vq) vq.oninput = e => { fV.q = e.target.value; const p = e.target.selectionStart; VIEWS.visitas(V); const i = $('#vq'); i.focus(); i.setSelectionRange(p, p); };
   $$('[data-f]', V).forEach(b => b.onclick = () => { fV.f = b.dataset.f; VIEWS.visitas(V); });
+  const vy = $('#vy'); if(vy) vy.onchange = () => { fV.y = vy.value; VIEWS.visitas(V); };
+  const pvh = $('#pvh'); if(pvh) pvh.onclick = () => imprimirTabla('Historial de visitas ' + fV.y, ['Fecha', 'Persona', 'Tipo', 'Quiénes fueron', 'Notas'], hech.filter(v => v.fecha.startsWith(fV.y)).reverse().map(v => [fFecha(v.fecha), v.nombre, v.tipo || '', v.encargado || '', v.notas || '']));
   $$('[data-nv]', V).forEach(b => b.onclick = () => editVisita(null, {nombre:jn(b.dataset.nv), tipo:b.dataset.t, dir:D.jovenes[b.dataset.nv]?.dir || '', fecha:sabados(hoy(), '9999-12-31')[0]}));
   const sh = $('#shv'); if(sh) sh.onclick = () => compartir('Cronograma de visitas', visTexto(prog.filter(v => v.fecha >= hoy())));
   const pr = $('#prv'); if(pr) pr.onclick = () => imprimirTabla('Cronograma de visitas', ['Fecha', 'Hora', 'Persona', 'Dirección', 'Quiénes van', 'Tipo'], prog.map(v => [fFecha(v.fecha), v.hora ? fHora(v.hora) : '', v.nombre, v.dir || '', v.encargado || '', v.tipo || '']));
@@ -1226,6 +1276,67 @@ VIEWS.buzon = V => {
   bindSug(V);
 };
 
+/* Chat de la directiva y estado en línea */
+const EN_LINEA_MS = 150e3;
+const presLista = () => vals(D.pres || {}).filter(p => p.n).sort((a, b) => (b.t || '').localeCompare(a.t || ''));
+const activo = p => p && !p.off && Date.now() - new Date(p.t).getTime() < EN_LINEA_MS;
+const haceTxt = t => { const m = Math.round((Date.now() - new Date(t).getTime()) / 6e4); return m < 1 ? 'hace un momento' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `el ${fCorta(t.slice(0, 10))}`; };
+const enLineaAhora = () => { const v = {}; presLista().filter(activo).forEach(p => { const k = normN(p.n); if(!v[k]) v[k] = p; }); return Object.values(v); };
+function latido(off){
+  if(!enLinea() || !yoNombre()) return;
+  D.pres = D.pres || {}; const p = D.pres[DEV] || {};
+  if(!off && p.n === yoNombre() && p.c === miCargo() && !p.off && Date.now() - new Date(p.t).getTime() < 60e3) return;
+  D.pres[DEV] = {n:yoNombre(), c:miCargo(), t:new Date().toISOString(), ...(off ? {off:true} : {})};
+  saveLocal(); if(typeof syncPush === 'function'){ if(off) syncPush(); else syncLater(); }
+}
+setInterval(() => { if(document.visibilityState === 'visible') latido(); ligero(); }, 30e3);
+document.addEventListener('visibilitychange', () => latido(document.visibilityState !== 'visible'));
+addEventListener('pagehide', () => latido(true));
+const chatVisto = () => LS.get('dj.chatv') || VISTO0;
+const chatNuevos = () => vals(D.chat || {}).filter(m => m.dev !== DEV && m.t > chatVisto()).length;
+function avisoChat(m){ toast(`💬 ${m.de}: ${m.txt.length > 80 ? m.txt.slice(0, 80) + '…' : m.txt}`);
+  try{ if(!ART && document.visibilityState !== 'visible' && 'Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification('💬 ' + m.de, {body:m.txt, icon:'icon-192.png', tag:'chat'})).catch(() => {}); }catch(e){} }
+function ligero(){ // actualiza la insignia del chat, el estado en línea y la conversación abierta sin recargar la pantalla
+  const b = $('#chatN'); if(b){ const n = chatNuevos(); b.textContent = n > 9 ? '9+' : n; b.hidden = !n; }
+  const on = enLineaAhora(), pe = $('#presN'); if(pe){ pe.textContent = on.length; pe.hidden = !on.length || !enLinea(); }
+  $$('[data-pres]').forEach(el => el.innerHTML = presHtml());
+  if(route().r === 'chat') chatPinta();
+}
+const presHtml = () => { const on = enLineaAhora(), vis = new Set(on.map(p => normN(p.n))), otros = []; presLista().forEach(p => { const k = normN(p.n); if(!vis.has(k)){ vis.add(k); otros.push(p); } });
+  return on.length || otros.length ? `<div class="pres">${on.map(p => `<span class="pon" title="En línea">${av(p.n, 26)}<i></i><b>${esc(p.n.split(' ')[0])}</b>${p.c ? `<small>${esc(p.c)}</small>` : ''}</span>`).join('')}${otros.slice(0, 8).map(p => `<span class="poff">${av(p.n, 26)}<b>${esc(p.n.split(' ')[0])}</b><small>${haceTxt(p.t)}</small></span>`).join('')}</div>` : '<p class="small mute" style="margin:0">Nadie más se ha conectado todavía.</p>'; };
+let chatBorr = '';
+function chatPinta(){
+  const box = $('#chm'); if(!box) return;
+  const ms = vals(D.chat || {}).sort((a, b) => a.t.localeCompare(b.t)).slice(-200);
+  const abajo = box.scrollHeight - box.scrollTop - box.clientHeight < 80 || !box.dataset.ok;
+  let dia = '';
+  box.innerHTML = ms.length ? ms.map(m => { const d = m.t.slice(0, 10), mio = m.dev === DEV, sep = d !== dia ? (dia = d, `<div class="chd">${d === hoy() ? 'Hoy' : fFecha(d)}</div>`) : '';
+    return sep + `<div class="msg ${mio ? 'mio' : ''}">${mio ? '' : `<b>${esc(quienTxt(m.de, m.c))}</b>`}<div>${esc(m.txt)}</div><time>${new Date(m.t).toLocaleTimeString('es', {hour:'numeric', minute:'2-digit'})}</time>${mio ? `<button class="mdel" data-md="${m.id}" aria-label="Borrar mensaje">×</button>` : ''}</div>`; }).join('')
+    : '<p class="small mute" style="text-align:center;margin:40px 0">Aún no hay mensajes. Escribe el primero.</p>';
+  box.dataset.ok = '1'; if(abajo) box.scrollTop = box.scrollHeight;
+  $$('.msg.mio', box).forEach(x => x.onclick = () => x.classList.toggle('sel'));
+  $$('[data-md]', box).forEach(x => x.onclick = () => confirmar('¿Borrar este mensaje para todos?', () => { delete D.chat[x.dataset.md]; save(); }, 'Borrar'));
+  LS.set('dj.chatv', new Date().toISOString()); const b = $('#chatN'); if(b) b.hidden = true;
+  const pe = $('#chp'); if(pe) pe.innerHTML = presHtml();
+}
+VIEWS.chat = V => {
+  const ok = enLinea();
+  V.innerHTML = phd('Chat de la directiva', ok ? 'Conversen entre los integrantes de la directiva. Arriba ves quién está activo en la app ahora.' : '') +
+    (ok ? `<div class="card" style="padding:10px 12px"><div class="small mute" style="font-weight:600;margin-bottom:6px">Estado en la app</div><div id="chp"></div></div>
+    <div class="chat"><div id="chm" class="chm"></div><form id="chf" class="chf"><textarea id="cht" rows="1" placeholder="Escribe un mensaje…" maxlength="2000"></textarea><button class="pri" aria-label="Enviar">${ic('send')}</button></form></div>`
+    : `<div class="card">${ic('chat')}<p><b>Para chatear, conecten los celulares de la directiva.</b> Ve a Ajustes → «Compartir entre celulares», creen un grupo y que cada integrante entre con el mismo código y contraseña. Así también verán quién está activo en la app.</p><a class="btn pri" href="#ajustes">Ir a Ajustes</a></div>`);
+  if(!ok) return;
+  const t = $('#cht'); t.value = chatBorr;
+  const crece = () => { t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px'; };
+  t.oninput = () => { chatBorr = t.value; crece(); };
+  t.onkeydown = e => { if(e.key === 'Enter' && !e.shiftKey && matchMedia('(hover:hover)').matches){ e.preventDefault(); $('#chf').requestSubmit(); } };
+  $('#chf').onsubmit = e => { e.preventDefault(); const x = t.value.trim(); if(!x) return;
+    D.chat[uid()] = {de:yoNombre() || 'Alguien', c:miCargo(), dev:DEV, t:new Date().toISOString(), txt:x};
+    const ks = vals(D.chat).sort((a, b) => a.t.localeCompare(b.t)); ks.slice(0, Math.max(0, ks.length - 400)).forEach(m => delete D.chat[m.id]);
+    chatBorr = ''; t.value = ''; crece(); save(); chatPinta(); const b = $('#chm'); b.scrollTop = b.scrollHeight; t.focus(); };
+  latido(); chatPinta(); crece();
+};
+
 /* Búsqueda general */
 function buscar(){
   const pag = [['inicio', 'Inicio'], ...NAV.map(([k, t]) => [k, t]), ...NAV2.map(([k, t]) => [k, t])];
@@ -1268,6 +1379,7 @@ VIEWS.mas = V => {
     ['cumples', 'cake', 'Cumpleaños', `${cumples(0, 30).length} en los próximos 30 días`],
     ['servicio', 'chart', 'Registro de servicio', 'Quién ha servido y en qué']])}
   ${g('Directiva', [
+    ['chat', 'chat', 'Chat de la directiva', enLinea() ? (() => { const n = enLineaAhora().length; return `${n} ${n === 1 ? 'persona activa' : 'personas activas'} en la app${chatNuevos() ? ' · ' + chatNuevos() + ' mensajes nuevos' : ''}`; })() : 'Conecten los celulares para chatear'],
     ['buzon', 'idea', 'Buzón de la directiva', sn ? `${sn} ${sn === 1 ? 'novedad o sugerencia nueva' : 'novedades o sugerencias nuevas'}` : 'Sugerencias y novedades de los integrantes'],
     ['directiva', 'users', 'Directiva y actas', 'Cargos, reuniones y acuerdos'],
     ['tareas', 'tasks', 'Tareas', `${tareasPend().length} pendientes`],
@@ -1612,7 +1724,7 @@ const FB_CONFIG = {apiKey:'AIzaSyAucjHv-RrruCv4BvCUPvW_gfkdqalh0_A', authDomain:
 const EMU = LS.get('dj.emu') === '1';
 const FBC = EMU ? {apiKey:'demo-key', authDomain:'localhost', projectId:'demo-dj', appId:'demo'} : FB_CONFIG;
 const DOMINIO = '@directiva-joven.app';
-const COLS = ['jovenes','reuniones','eventos','caja','actas','tareas','visitas','aseo','semanas','sugerencias','cambios'], SING = ['cfg','directiva','promesas'];
+const COLS = ['jovenes','reuniones','eventos','caja','actas','tareas','visitas','aseo','semanas','sugerencias','cambios','chat','pres'], SING = ['cfg','directiva','promesas'];
 const SY = {fb:null, auth:null, db:null, gid:null, unsub:null, estado:'off', snap:{}, t:null, pend:false, adb:null, aready:false, q:{}, ro:false};
 const enLinea = () => SY.aready || !!syncInfo();
 try{ SY.snap = JSON.parse(LS.get('dj.snap') || '{}'); }catch(e){}
@@ -1630,6 +1742,8 @@ function aplicar(k, x){
   const c = k.slice(0, i), id = k.slice(i + 1); if(!COLS.includes(c)) return;
   D[c] = D[c] || {}; if(x == null) delete D[c][id]; else D[c][id] = c === 'jovenes' ? normJ(x) : x;
   if(c === 'cambios'){ if(x && x.dev !== DEV && x.t > VISTO0) avisoCambio(x); return; }
+  if(c === 'chat'){ if(x && x.dev !== DEV && x.t > VISTO0 && route().r !== 'chat') avisoChat(x); return; }
+  if(c === 'pres') return;
   if(LOGSNAP){ if(x == null) delete LOGSNAP[k]; else LOGSNAP[k] = JSON.stringify(D[c][id]); }
 }
 const guardaSnap = () => { try{ localStorage.setItem('dj.snap', JSON.stringify(SY.snap)); }catch(e){} };
@@ -1678,16 +1792,17 @@ function escuchar(){
   if(SY.unsub) SY.unsub();
   const {collection, onSnapshot} = SY.fb;
   SY.unsub = onSnapshot(collection(SY.db, 'grupos', SY.gid, 'd'), {includeMetadataChanges:true}, qs => {
-    let cambio = false;
+    let cambio = false, lig = false;
     qs.docChanges().forEach(c => {
       if(c.doc.metadata.hasPendingWrites) return;
       const k = c.doc.id;
-      if(c.type === 'removed'){ if(k in SY.snap){ delete SY.snap[k]; aplicar(k, null); cambio = true; } return; }
+      if(c.type === 'removed'){ if(k in SY.snap){ delete SY.snap[k]; aplicar(k, null); if(/^(chat|pres)~/.test(k)) lig = true; else cambio = true; } return; }
       const x = c.doc.data().x, j = JSON.stringify(x);
-      if(SY.snap[k] !== j){ SY.snap[k] = j; aplicar(k, x); cambio = true; }
+      if(SY.snap[k] !== j){ SY.snap[k] = j; aplicar(k, x); if(/^(chat|pres)~/.test(k)) lig = true; else cambio = true; }
     });
     estadoSync(qs.metadata.hasPendingWrites ? 'pend' : qs.metadata.fromCache ? 'offline' : 'ok');
     if(cambio){ guardaSnap(); saveLocal(); if($('.sheet') || document.activeElement?.matches('input,textarea,select')) SY.pend = true; else render(); }
+    else if(lig){ guardaSnap(); saveLocal(); ligero(); }
   }, e => { console.warn(e); estadoSync(e.code === 'permission-denied' ? 'login' : 'error'); });
 }
 async function iniciarArtefacto(){
@@ -1708,16 +1823,17 @@ async function iniciarArtefacto(){
       }
       SY.aready = true; LOGSNAP = mapaLog(); guardaSnap(); saveLocal(); syncPush(); estadoSync('ok'); refresca(); return;
     }
-    let cambio = false;
+    let cambio = false, lig = false;
     qs.docChanges().forEach(c => {
       if(c.doc.metadata.hasPendingWrites) return;
       const k = c.doc.id;
-      if(c.type === 'removed'){ if(k in SY.snap){ delete SY.snap[k]; aplicar(k, null); cambio = true; } return; }
+      if(c.type === 'removed'){ if(k in SY.snap){ delete SY.snap[k]; aplicar(k, null); if(/^(chat|pres)~/.test(k)) lig = true; else cambio = true; } return; }
       const x = c.doc.data().x, j = JSON.stringify(x);
-      if(SY.snap[k] !== j){ SY.snap[k] = j; aplicar(k, x); cambio = true; }
+      if(SY.snap[k] !== j){ SY.snap[k] = j; aplicar(k, x); if(/^(chat|pres)~/.test(k)) lig = true; else cambio = true; }
     });
     estadoSync(qs.metadata.hasPendingWrites ? 'pend' : qs.metadata.fromCache ? 'offline' : 'ok');
     if(cambio){ guardaSnap(); saveLocal(); refresca(); }
+    else if(lig){ guardaSnap(); saveLocal(); ligero(); }
   }, e => { console.warn(e); estadoSync('error'); });
 }
 async function iniciarSync(){
