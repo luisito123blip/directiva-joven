@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 23;
+const APPV = 24;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -457,16 +457,44 @@ function parsearLista(txt){
   }
   return out;
 }
+/* Texto de un PDF (con pdf.js, se carga solo al usarlo): arma renglones por altura y separa columnas con tabulador */
+async function textoPDF(f){
+  const pdfjs = await import('./pdfjs/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.min.mjs', location.href).href;
+  const doc = await pdfjs.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise, out = [];
+  for(let p = 1; p <= doc.numPages; p++){
+    const items = (await (await doc.getPage(p)).getTextContent()).items.filter(it => it.str && it.str.trim());
+    const filas = [];
+    for(const it of items){ const y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 10;
+      let f = filas.find(r => Math.abs(r.y - y) < h * 0.5); if(!f){ f = {y, its:[]}; filas.push(f); } f.its.push(it); }
+    filas.sort((a, b) => b.y - a.y);
+    for(const f of filas){ f.its.sort((a, b) => a.transform[4] - b.transform[4]); let l = '', fin = null;
+      for(const it of f.its){ const x = it.transform[4], h = Math.abs(it.transform[3]) || 10;
+        if(fin !== null) l += x - fin > h * 0.6 ? '\t' : (x - fin > h * 0.15 && !/\s$/.test(l) && !/^\s/.test(it.str) ? ' ' : '');
+        l += it.str; fin = x + (it.width || 0); }
+      out.push(l.replace(/ *\t */g, '\t').trim()); }
+  }
+  return out.join('\n');
+}
 function importarJovenes(){
   sheet(`<h2>Importar jóvenes</h2>
   <p class="small" style="margin-top:0">Copia la lista desde <b>Excel, Word, un PDF o WhatsApp</b> y pégala aquí: un joven por renglón, con su nombre y, si los tienes, el celular, la fecha de nacimiento y el estado, en cualquier orden. Si la primera fila tiene títulos (Nombre, Teléfono, Fecha de nacimiento…), se usan para reconocer cada columna.</p>
   <textarea id="imt" rows="8" placeholder="Juan Pérez    300 123 4567    12/03/2006&#10;María López, 3001234567, 5 de agosto de 2004, Activa&#10;Pedro Gómez - 15/09/2007 - nuevo"></textarea>
-  <div class="row" style="margin:10px 0"><label class="btn sm">${ic('upload')} Subir archivo (CSV o TXT)<input type="file" id="imf" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden></label><label class="small mute" style="display:flex;align-items:center;gap:6px">Estado si no dice: <select id="ime" style="width:auto;min-height:36px;padding:4px 8px">${EST.map(e => `<option ${e === 'Activo' ? 'selected' : ''}>${e}</option>`).join('')}</select></label></div>
-  <p class="small mute">¿Tienes un Excel? Guárdalo como «CSV» o copia las celdas y pégalas arriba. Las fechas se leen como día/mes/año.</p>
+  <div class="row" style="margin:10px 0"><label class="btn sm">${ic('upload')} Subir archivo (PDF, CSV o TXT)<input type="file" id="imf" accept=".pdf,application/pdf,.csv,.txt,.tsv,text/csv,text/plain,text/comma-separated-values,text/tab-separated-values,application/vnd.ms-excel" hidden></label><label class="small mute" style="display:flex;align-items:center;gap:6px">Estado si no dice: <select id="ime" style="width:auto;min-height:36px;padding:4px 8px">${EST.map(e => `<option ${e === 'Activo' ? 'selected' : ''}>${e}</option>`).join('')}</select></label></div>
+  <p class="small mute">Puedes subir el PDF de la lista directamente (revisa el resultado antes de importar). ¿Tienes un Excel? Guárdalo como «CSV» o copia las celdas y pégalas arriba. Las fechas se leen como día/mes/año.</p>
   <div id="imp"></div>
   <div class="row end" style="margin-top:6px"><button data-x>Cancelar</button><button class="pri" id="imr">Revisar</button></div>`, el => {
     $('[data-x]', el).onclick = closeSheet;
-    $('#imf', el).onchange = async e => { const f = e.target.files[0]; if(!f) return; $('#imt', el).value = await f.text(); $('#imr', el).click(); };
+    $('#imf', el).onchange = async e => { const f = e.target.files[0]; if(!f) return; e.target.value = '';
+      if(/\.xlsx?$/i.test(f.name)){ $('#imp', el).innerHTML = '<p style="color:var(--bad)">Ese es un archivo de Excel. Guárdalo como «CSV» o como PDF, o copia las celdas y pégalas arriba.</p>'; return; }
+      if(/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)){
+        $('#imp', el).innerHTML = '<p class="small mute">Leyendo el PDF…</p>';
+        try{ const t = await textoPDF(f);
+          if(!t.trim()){ $('#imp', el).innerHTML = '<p style="color:var(--bad)">Ese PDF no tiene texto (parece una foto o un escaneo). Copia la lista a mano o desde el archivo original.</p>'; return; }
+          $('#imt', el).value = t;
+        }catch(err){ console.error(err); $('#imp', el).innerHTML = '<p style="color:var(--bad)">No pude leer ese PDF. Ábrelo, copia el texto y pégalo arriba.</p>'; return; }
+      } else $('#imt', el).value = await f.text();
+      $('#imr', el).click(); };
     $('#imr', el).onclick = () => {
       const rows = parsearLista($('#imt', el).value), def = $('#ime', el).value, idx = Object.fromEntries(J().map(j => [normN(j.nombre), j.id]));
       if(!rows.length){ $('#imp', el).innerHTML = '<p style="color:var(--bad)">No encontré nombres en el texto. Revisa que haya un joven por renglón.</p>'; return; }
