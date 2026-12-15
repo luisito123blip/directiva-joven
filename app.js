@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 18;
+const APPV = 19;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -148,7 +148,7 @@ let nLogo = 0;
 const logo = (c = '') => { const p = 'lg' + (++nLogo); return LOGO_SVG.replace(/§c/, c).replace(/§/g, p); };
 const nomP = t => String(t || '').trim().replace(/\s+/g, ' ').split(' ').map(w => w ? w[0].toLocaleUpperCase('es') + w.slice(1) : w).join(' ');
 const yoNombre = () => (LS.get('dj.yo') || '').trim();
-const OTROS_CARGOS = ['Pastor / consejero', 'Colaborador(a)'];
+const OTROS_CARGOS = ['Colaborador(a)'];
 function pasoCargo(el, n){
   const cs = [...new Set([...(D.cfg.cargos || []), ...OTROS_CARGOS])];
   el.querySelector('.gbox').innerHTML = `${logo('glogo')}<h1>Hola, ${esc(n.split(' ')[0])} 👋</h1><p class="gsub">¿Qué cargo tienes en la directiva?</p>
