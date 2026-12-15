@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 17;
+const APPV = 18;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -45,7 +45,7 @@ function migrarRoles(){ // pasa del orden de culto genérico al de la iglesia (u
 const normJ = j => (j && (j.estado === 'Alejado' ? {...j, estado:'Inactivo'} : j.estado === 'Visitante' ? {...j, estado:'Nuevo'} : j));
 try{ D = Object.assign(DEF(), JSON.parse(LS.get(KEY) || 'null') || {}); D.cfg = Object.assign(DEF().cfg, D.cfg); if(!Array.isArray(D.cfg.tiposSab)) D.cfg.tiposSab = DEF().cfg.tiposSab; for(const k in D.jovenes) D.jovenes[k] = normJ(D.jovenes[k]); migrarRoles(); if(D.cfg.grupo === "Ministerio Ad") D.cfg.grupo = "Administración juvenil"; }catch(e){ D = DEF(); }
 const saveLocal = () => { try{ localStorage.setItem(KEY, JSON.stringify(D)); }catch(e){ if(!ART) toast('No se pudo guardar: memoria llena'); } };
-const save = () => { saveLocal(); if(typeof syncLater === 'function') syncLater(); };
+const save = () => { registrar(); saveLocal(); if(typeof syncLater === 'function') syncLater(); };
 const vals = o => Object.entries(o).map(([id, x]) => ({id, ...x}));
 const J = () => vals(D.jovenes).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 const jn = id => D.jovenes[id]?.nombre || '';
@@ -84,30 +84,102 @@ const IC = {
 const ic = (n, c = 'ic') => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 
 /* ---------- Utilidades de interfaz ---------- */
+/* Historial: quién cambió qué («Tesorero(a) Luis modificó…») */
+const DEV = LS.get('dj.dev') || (() => { const d = uid(); LS.set('dj.dev', d); return d; })();
+const VISTO0 = LS.get('dj.visto') || new Date().toISOString();
+let LOGSNAP = null;
+const miCargo = () => LS.get('dj.cargo') || '';
+const quienTxt = (q, c) => [c, q].filter(Boolean).join(' ') || 'Alguien';
+const quienYo = () => quienTxt(yoNombre(), miCargo());
+const COLN = {jovenes:['la ficha de', 'jóvenes', 'users'], reuniones:['el culto', 'cultos', 'check'], eventos:['el evento', 'eventos', 'cal'], caja:['el movimiento de caja', 'movimientos de caja', 'cash'], actas:['el acta', 'actas', 'doc'], tareas:['la tarea', 'tareas', 'tasks'], visitas:['la visita a', 'visitas', 'door'], aseo:['el turno de aseo', 'turnos de aseo', 'broom'], semanas:['la semana juvenil', 'semanas juveniles', 'star'], cfg:['los ajustes del grupo', 'ajustes', 'gear'], directiva:['la directiva', 'directiva', 'users'], promesas:['las promesas misioneras', 'promesas', 'star']};
+function mapaLog(){ const m = mapa(); for(const k in m) if(k.startsWith('cambios~')) delete m[k]; return m; }
+function etiqueta(c, x){
+  x = x || {};
+  if(c === 'reuniones') return [x.tipo || 'Culto', x.fecha ? fFecha(x.fecha) : ''].filter(Boolean).join(' · ');
+  if(c === 'caja') return [x.desc || x.cat || (x.tipo === 'in' ? 'Ingreso' : 'Gasto'), x.monto ? money(+x.monto) : ''].filter(Boolean).join(' · ');
+  if(c === 'aseo') return [x.area, x.fecha ? fFecha(x.fecha) : ''].filter(Boolean).join(' · ');
+  if(c === 'semanas') return x.lema || (x.anio ? String(x.anio) : '');
+  if(SING.includes(c)) return '';
+  return String(x.nombre || x.titulo || x.desc || x.texto || x.tema || x.fecha || '').slice(0, 60);
+}
+function frase(e){
+  const n = COLN[e.col] || ['un registro', 'registros', 'list'], q = quienTxt(e.quien, e.cargo);
+  const obj = e.n > 1 ? `${e.n} ${n[1]}` : e.que ? `${n[0]} «${e.que}»` : n[0];
+  return `${q} ${e.acc} ${obj}`;
+}
+function registrar(){
+  if(!LOGSNAP) return;
+  const m = mapaLog(), ch = [];
+  for(const k in m) if(LOGSNAP[k] !== m[k]) ch.push([k, k in LOGSNAP ? 'modificó' : 'agregó']);
+  for(const k in LOGSNAP) if(!(k in m)) ch.push([k, 'borró']);
+  if(!ch.length) return;
+  const viejo = LOGSNAP; LOGSNAP = m;
+  const g = {}; ch.forEach(([k, a]) => { const c = k.split('~')[0], gk = c + '|' + (SING.includes(c) ? 'modificó' : a); (g[gk] = g[gk] || []).push(k); });
+  const t = new Date().toISOString(); D.cambios = D.cambios || {};
+  const mios = vals(D.cambios).filter(e => e.dev === DEV).sort((a, b) => b.t.localeCompare(a.t));
+  Object.entries(g).forEach(([gk, ks]) => {
+    const [c, a] = gk.split('|'), k1 = ks.length === 1 ? ks[0] : '';
+    let x = null; try{ x = JSON.parse(a === 'borró' ? viejo[ks[0]] : m[ks[0]]); }catch(e){}
+    const que = k1 ? etiqueta(c, x) : '';
+    // escribir varias veces en lo mismo (p. ej. marcar asistencia) se junta en una sola línea
+    const p = k1 && mios.find(e => e.k === k1 && Date.now() - Date.parse(e.t) < 10 * 60e3);
+    if(p && a !== 'borró' && p.acc !== 'borró'){ D.cambios[p.id] = {...D.cambios[p.id], t, que}; return; }
+    D.cambios[uid()] = {t, quien:yoNombre(), cargo:miCargo(), dev:DEV, acc:a, col:c, n:ks.length, k:k1, que};
+  });
+  const todos = vals(D.cambios).sort((a, b) => b.t.localeCompare(a.t));
+  todos.slice(300).forEach(e => delete D.cambios[e.id]);
+}
+let colaAv = [], tAv = null;
+function avisoCambio(e){
+  colaAv.push(e); clearTimeout(tAv);
+  tAv = setTimeout(() => {
+    const l = colaAv; colaAv = []; LS.set('dj.visto', new Date().toISOString());
+    toast(l.length === 1 ? '🔔 ' + frase(l[0]) : `🔔 ${l.length} cambios nuevos de la directiva (Más → Historial de cambios)`);
+  }, 900);
+}
+addEventListener('pagehide', () => LS.set('dj.visto', new Date().toISOString()));
+document.addEventListener('visibilitychange', () => { if(document.hidden) LS.set('dj.visto', new Date().toISOString()); });
+const hace = t => { const s = (Date.now() - Date.parse(t)) / 1000; if(s < 60) return 'hace un momento'; if(s < 3600) return `hace ${Math.floor(s / 60)} min`; if(s < 86400 && new Date(t).getDate() === new Date().getDate()) return 'hoy, ' + new Date(t).toLocaleTimeString('es', {hour:'numeric', minute:'2-digit'}); return fFecha(t.slice(0, 10)) + ', ' + new Date(t).toLocaleTimeString('es', {hour:'numeric', minute:'2-digit'}); };
+const cambioItem = e => `<div class="item cmb">${ic((COLN[e.col] || [, , 'list'])[2])}<div class="tx"><b>${esc(frase(e))}</b><span>${e.dev === DEV ? 'Tú · ' : ''}${hace(e.t)}</span></div></div>`;
+
 /* Logo, entrada con el nombre e instalación */
 const LOGO_SVG = "<svg class=\"§c\" aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><defs><linearGradient id=\"§b\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#4c1d95\"/><stop offset=\".55\" stop-color=\"#7e22ce\"/><stop offset=\"1\" stop-color=\"#c026d3\"/></linearGradient><linearGradient id=\"§f\" x1=\"0\" y1=\"1\" x2=\"0\" y2=\"0\"><stop offset=\"0\" stop-color=\"#f59e0b\"/><stop offset=\"1\" stop-color=\"#fde68a\"/></linearGradient><radialGradient id=\"§g\" cx=\".5\" cy=\".42\" r=\".5\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".22\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></radialGradient></defs><rect width=\"512\" height=\"512\" rx=\"112\" fill=\"url(#§b)\"/><circle cx=\"256\" cy=\"226\" r=\"190\" fill=\"url(#§g)\"/><path d=\"M256 92c34 52 74 82 74 132 0 44-33 76-74 76s-74-32-74-76c0-30 17-52 34-72 2 26 13 42 28 47-9-40-2-75 12-107z\" fill=\"url(#§f)\"/><path d=\"M256 196c14 20 28 32 28 52 0 18-12 30-28 30s-28-12-28-30c0-18 12-32 28-52z\" fill=\"#fff\" opacity=\".85\"/><path d=\"M256 404c-40-26-88-34-150-26V258c62-8 110 2 150 30z\" fill=\"#fff\"/><path d=\"M256 404c40-26 88-34 150-26V258c-62-8-110 2-150 30z\" fill=\"#f3e8ff\"/><path d=\"M256 288v116\" stroke=\"#7e22ce\" stroke-width=\"6\" stroke-linecap=\"round\" opacity=\".5\"/><path d=\"M134 300c38-5 70 0 98 14M134 330c38-5 70 0 98 14M380 300c-38-5-70 0-98 14M380 330c-38-5-70 0-98 14\" stroke=\"#c4b5fd\" stroke-width=\"8\" stroke-linecap=\"round\" fill=\"none\"/></svg>";
 let nLogo = 0;
 const logo = (c = '') => { const p = 'lg' + (++nLogo); return LOGO_SVG.replace(/§c/, c).replace(/§/g, p); };
 const nomP = t => String(t || '').trim().replace(/\s+/g, ' ').split(' ').map(w => w ? w[0].toLocaleUpperCase('es') + w.slice(1) : w).join(' ');
 const yoNombre = () => (LS.get('dj.yo') || '').trim();
+const OTROS_CARGOS = ['Pastor / consejero', 'Colaborador(a)'];
+function pasoCargo(el, n){
+  const cs = [...new Set([...(D.cfg.cargos || []), ...OTROS_CARGOS])];
+  el.querySelector('.gbox').innerHTML = `${logo('glogo')}<h1>Hola, ${esc(n.split(' ')[0])} 👋</h1><p class="gsub">¿Qué cargo tienes en la directiva?</p>
+  <form id="gc" autocomplete="off"><div class="gcargos">${cs.map(c => `<button type="button" class="gcar" data-c="${esc(c)}">${esc(c)}</button>`).join('')}<button type="button" class="gcar" data-c="__otro">Otro…</button></div>
+  <input name="o" placeholder="Escribe tu cargo" maxlength="40" hidden>
+  <button class="pri gbtn" type="submit">Ingresar</button><button type="button" class="gno" data-c="__no">No soy de la directiva</button></form>`;
+  const f = $('#gc', el); let sel = '';
+  $$('.gcar', f).forEach(b => b.onclick = () => { $$('.gcar', f).forEach(x => x.classList.toggle('on', x === b)); sel = b.dataset.c; f.o.hidden = sel !== '__otro'; if(sel === '__otro') f.o.focus(); });
+  const fin = c => { LS.set('dj.cargo', c); el.classList.add('out'); document.body.classList.remove('gated'); setTimeout(() => el.remove(), 400); render(); toast('¡Bienvenido(a), ' + quienTxt(n.split(' ')[0], c) + '! 🙌'); };
+  $('.gno', f).onclick = () => fin('');
+  f.onsubmit = ev => { ev.preventDefault(); const c = sel === '__otro' ? nomP(f.o.value) : sel; if(!c){ toast('Elige tu cargo'); return; } fin(c); };
+}
 function entrada(){
-  if(yoNombre() || $('#gate')) return;
+  if((yoNombre() && LS.get('dj.cargo') !== null) || $('#gate')) return;
   const el = document.createElement('div'); el.id = 'gate';
   el.innerHTML = `<div class="gbox">${logo('glogo')}<h1>Administración juvenil</h1><p class="gsub">La app de la directiva de jóvenes</p>
   <form id="gf" autocomplete="off"><label class="f"><span>¿Cómo te llamas?</span><input name="n" placeholder="Escribe tu nombre" maxlength="40" autocapitalize="words" enterkeyhint="go"></label>
   <button class="pri gbtn" type="submit">Ingresar</button></form>
   <blockquote>«Ninguno tenga en poco tu juventud; pero sé ejemplo de los fieles en palabra, en conversación, en caridad, en espíritu, en fe, en limpieza.»<cite>1 Timoteo 4:12</cite></blockquote></div>`;
   document.body.appendChild(el); document.body.classList.add('gated');
+  if(yoNombre()){ pasoCargo(el, yoNombre()); return; }
   const f = $('#gf', el); setTimeout(() => { try{ f.n.focus(); }catch(e){} }, 350);
   f.onsubmit = ev => {
     ev.preventDefault(); const n = nomP(f.n.value);
     if(!n){ f.n.focus(); f.n.classList.add('err'); toast('Escribe tu nombre para ingresar'); return; }
-    LS.set('dj.yo', n); el.classList.add('out'); document.body.classList.remove('gated');
-    setTimeout(() => el.remove(), 400); render(); toast('¡Bienvenido(a), ' + n.split(' ')[0] + '! 🙌');
+    LS.set('dj.yo', n); pasoCargo(el, n);
   };
 }
 function cambiarNombre(){
-  form('Tu nombre', [{k:'n', label:'¿Cómo te llamas?', req:true, ph:'Escribe tu nombre'}], {n:yoNombre()}, o => { LS.set('dj.yo', nomP(o.n)); toast('Listo, ' + nomP(o.n).split(' ')[0]); });
+  const cs = [...new Set([...(D.cfg.cargos || []), ...OTROS_CARGOS, miCargo()])].filter(Boolean);
+  form('Tu nombre y cargo', [{k:'n', label:'¿Cómo te llamas?', req:true, ph:'Escribe tu nombre'}, {k:'c', label:'Cargo en la directiva', type:'select', opts:[['', 'No soy de la directiva'], ...cs]}], {n:yoNombre(), c:miCargo()}, o => { LS.set('dj.yo', nomP(o.n)); LS.set('dj.cargo', o.c || ''); toast('Listo, ' + quienTxt(nomP(o.n).split(' ')[0], o.c)); });
 }
 let instEv = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if(['', '#inicio', '#mas'].includes(location.hash)) render(); });
@@ -248,10 +320,13 @@ VIEWS.inicio = V => {
   const prom = rm.length ? Math.round(rm.reduce((s, r) => s + (r.presentes || []).length + (+r.visitas || 0), 0) / rm.length) : 0;
   const hr = new Date().getHours(), ps = pasos(), hechos = ps.filter(x => x[1]).length, verPasos = hechos < ps.length && LS.get('dj.pasos') !== '0';
   const fh = fFecha(hoy());
+  const ultC = vals(D.cambios || {}).filter(e => e.dev !== DEV).sort((a, b) => b.t.localeCompare(a.t)).slice(0, 3);
+  setTimeout(() => { const h = $('#hc'); if(h && ultC.length){ h.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Cambios de la directiva</b><button class="sm" onclick="go('cambios')">Ver todo</button></div><div class="list">${ultC.map(cambioItem).join('')}</div>`; h.hidden = false; } }, 0);
   setTimeout(() => { const a = $('#iIns'), b = $('#iOcu'); if(a) a.onclick = instalar; if(b) b.onclick = () => { LS.set('dj.instOcu', '1'); render(); }; }, 0);
   const yo = yoNombre().split(' ')[0], verInst = puedeInstalar() && LS.get('dj.instOcu') !== '1';
   V.innerHTML = `<div class="hello"><h1>${hr < 12 ? 'Buenos días' : hr < 19 ? 'Buenas tardes' : 'Buenas noches'}${yo ? ', ' + esc(yo) : ''} 👋</h1><p class="mute">${fh[0].toUpperCase() + fh.slice(1)} de ${new Date().getFullYear()}</p></div>
   ${verInst ? `<div class="card instc">${logo('ilogo')}<div style="flex:1;min-width:0"><b>Instala la app en tu celular</b><div class="small mute">Ábrela desde tu pantalla de inicio, a pantalla completa y sin internet.</div><div class="row" style="margin-top:8px"><button class="pri sm" id="iIns">Instalar</button><button class="sm" id="iOcu">Ahora no</button></div></div></div>` : ''}
+  <div class="card" id="hc" hidden></div>
   ${verPasos ? `<div class="card pasos"><div class="row" style="justify-content:space-between"><b>Primeros pasos · ${hechos} de ${ps.length}</b><button class="sm" id="pOcu">Ocultar</button></div><div class="bar" style="margin:8px 0 6px"><i style="width:${hechos / ps.length * 100}%"></i></div>${ps.map(([t, ok], i) => `<button class="paso ${ok ? 'ok' : ''}" data-paso="${i}"><span class="ck">${ok ? '✓' : i + 1}</span>${esc(t)}</button>`).join('')}</div>` : ''}
   <div class="grid g4" style="margin-bottom:12px">
     <button class="stat" onclick="go('jovenes')"><b>${act}</b><span>jóvenes activos de ${js.length}</span></button>
@@ -1073,10 +1148,11 @@ function buscar(){
 /* Más */
 VIEWS.mas = V => {
   V.innerHTML = `<h1>Más</h1>
-  <div class="card yo"><div class="avt">${esc((yoNombre() || '?')[0].toUpperCase())}</div><div style="flex:1;min-width:0"><b>${esc(yoNombre() || 'Sin nombre')}</b><div class="small mute">${esc(D.cfg.grupo || '')}</div></div><button class="sm" id="cNom">Cambiar</button></div>
+  <div class="card yo"><div class="avt">${esc((yoNombre() || '?')[0].toUpperCase())}</div><div style="flex:1;min-width:0"><b>${esc(yoNombre() || 'Sin nombre')}</b><div class="small mute">${esc([miCargo(), D.cfg.grupo].filter(Boolean).join(' · '))}</div></div><button class="sm" id="cNom">Cambiar</button></div>
   ${puedeInstalar() ? `<button class="card instb" id="mIns">${logo('ilogo')}<div style="flex:1;text-align:left"><b>Instalar la app</b><div class="small mute">Tenla en tu pantalla de inicio</div></div>${ic('download')}</button>` : ''}
   <div class="list">${[
     ['inicio','home','Panel de inicio', 'Resumen, cumpleaños y quién necesita visita'],
+    ['cambios','list','Historial de cambios', (() => { const u = vals(D.cambios || {}).sort((a, b) => b.t.localeCompare(a.t))[0]; return u ? 'Último: ' + frase(u) : 'Quién agregó o modificó cada cosa'; })()],
     ['caja','cash','Ofrendas y finanzas', `Caja: ${money(saldo())} · Gastos de directiva · Presupuesto`],
     ['misiones','star','Ofrendas misioneras', `Fondo misionero: ${money(saldo('misiones'))}`],
     ['jovenes','upload','Importar o exportar jóvenes', 'Pega la lista desde Excel, Word o PDF · descarga a Excel'],
@@ -1418,7 +1494,7 @@ const FB_CONFIG = null; // ← pegar aquí la configuración web del proyecto de
 const EMU = LS.get('dj.emu') === '1';
 const FBC = EMU ? {apiKey:'demo-key', authDomain:'localhost', projectId:'demo-dj', appId:'demo'} : FB_CONFIG;
 const DOMINIO = '@directiva-joven.app';
-const COLS = ['jovenes','reuniones','eventos','caja','actas','tareas','visitas','aseo','semanas'], SING = ['cfg','directiva','promesas'];
+const COLS = ['jovenes','reuniones','eventos','caja','actas','tareas','visitas','aseo','semanas','cambios'], SING = ['cfg','directiva','promesas'];
 const SY = {fb:null, auth:null, db:null, gid:null, unsub:null, estado:'off', snap:{}, t:null, pend:false, adb:null, aready:false, q:{}, ro:false};
 const enLinea = () => SY.aready || !!syncInfo();
 try{ SY.snap = JSON.parse(LS.get('dj.snap') || '{}'); }catch(e){}
@@ -1432,14 +1508,16 @@ function mapa(){
 }
 function aplicar(k, x){
   const i = k.indexOf('~');
-  if(i < 0){ if(SING.includes(k)){ if(x == null) D[k] = DEF()[k]; else D[k] = k === 'cfg' ? Object.assign(DEF().cfg, x) : x; } return; }
+  if(i < 0){ if(SING.includes(k)){ if(x == null) D[k] = DEF()[k]; else D[k] = k === 'cfg' ? Object.assign(DEF().cfg, x) : x; if(LOGSNAP) LOGSNAP[k] = JSON.stringify(D[k]); } return; }
   const c = k.slice(0, i), id = k.slice(i + 1); if(!COLS.includes(c)) return;
   D[c] = D[c] || {}; if(x == null) delete D[c][id]; else D[c][id] = c === 'jovenes' ? normJ(x) : x;
+  if(c === 'cambios'){ if(x && x.dev !== DEV && x.t > VISTO0) avisoCambio(x); return; }
+  if(LOGSNAP){ if(x == null) delete LOGSNAP[k]; else LOGSNAP[k] = JSON.stringify(D[c][id]); }
 }
 const guardaSnap = () => { try{ localStorage.setItem('dj.snap', JSON.stringify(SY.snap)); }catch(e){} };
 function syncLater(){ if(!SY.gid && !SY.aready) return; clearTimeout(SY.t); SY.t = setTimeout(syncPush, 350); }
 function artWrite(k, v){
-  const r = SY.adb.doc('d/' + k), por = LS.get('dj.yo') || '';
+  const r = SY.adb.doc('d/' + k), por = quienYo();
   SY.q[k] = (SY.q[k] || Promise.resolve()).then(() => v == null ? r.delete() : r.set({x:JSON.parse(v), _por:por}))
     .catch(e => { console.warn(e); estadoSync('error'); if(e && e.code === 'invalid_argument' && !SY.ro){ SY.ro = true; toast('Solo puedes ver los datos: pide acceso de Colaborador para editar.'); } });
 }
@@ -1458,7 +1536,7 @@ async function syncPush(){
   for(const k in m) if(SY.snap[k] !== m[k]) ch.push([k, m[k]]);
   for(const k in SY.snap) if(!(k in m)) ch.push([k, null]);
   if(!ch.length) return;
-  const {writeBatch, doc, serverTimestamp} = SY.fb, por = LS.get('dj.yo') || '';
+  const {writeBatch, doc, serverTimestamp} = SY.fb, por = quienYo();
   for(let i = 0; i < ch.length; i += 400){
     const b = writeBatch(SY.db);
     ch.slice(i, i + 400).forEach(([k, v]) => { const r = doc(SY.db, 'grupos', SY.gid, 'd', k); if(v == null) b.delete(r); else b.set(r, {x:JSON.parse(v), _t:serverTimestamp(), _por:por}); });
@@ -1510,7 +1588,7 @@ async function iniciarArtefacto(){
         for(const k in srv) if(SY.snap[k] !== srv[k]){ if(loc[k] === SY.snap[k]) aplicar(k, JSON.parse(srv[k])); SY.snap[k] = srv[k]; }
         for(const k in SY.snap) if(!(k in srv)){ if(loc[k] === SY.snap[k]) aplicar(k, null); delete SY.snap[k]; }
       }
-      SY.aready = true; guardaSnap(); saveLocal(); syncPush(); estadoSync('ok'); refresca(); return;
+      SY.aready = true; LOGSNAP = mapaLog(); guardaSnap(); saveLocal(); syncPush(); estadoSync('ok'); refresca(); return;
     }
     let cambio = false;
     qs.docChanges().forEach(c => {
@@ -1551,7 +1629,7 @@ async function conectar(modo, cod, pass, yo){
       const local = D; D = DEF(); SY.snap = {};
       qs.forEach(d => { const x = d.data().x; SY.snap[d.id] = JSON.stringify(x); aplicar(d.id, x); });
       if(qs.empty){ D = local; SY.snap = {}; await syncPush(); }
-      guardaSnap(); saveLocal();
+      LOGSNAP = mapaLog(); guardaSnap(); saveLocal();
     }
     escuchar(); estadoSync('ok'); return true;
   }catch(e){ console.warn(e); toast(errTxt(e)); return false; }
@@ -1559,7 +1637,7 @@ async function conectar(modo, cod, pass, yo){
 async function desconectar(borrarLocal){
   try{ if(SY.unsub) SY.unsub(); if(SY.auth) await SY.fb.signOut(SY.auth); }catch(e){}
   SY.unsub = null; SY.gid = null; SY.snap = {}; LS.del('dj.sync'); LS.del('dj.snap'); estadoSync('off');
-  if(borrarLocal){ D = DEF(); saveLocal(); }
+  if(borrarLocal){ D = DEF(); LOGSNAP = mapaLog(); saveLocal(); }
 }
 function vistaSync(){
   if(ART){
@@ -1603,8 +1681,23 @@ function bindSync(V){
   });
 }
 
+VIEWS.cambios = V => {
+  LS.set('dj.visto', new Date().toISOString());
+  const l = vals(D.cambios || {}).sort((a, b) => b.t.localeCompare(a.t));
+  const quien = [...new Set(l.map(e => quienTxt(e.quien, e.cargo)))];
+  const f = VIEWS.cambios.f || '';
+  const ls = f ? l.filter(e => quienTxt(e.quien, e.cargo) === f) : l;
+  const dias = {}; ls.forEach(e => (dias[e.t.slice(0, 10)] = dias[e.t.slice(0, 10)] || []).push(e));
+  V.innerHTML = `<button class="sm" onclick="go('mas')">${ic('back')} Más</button><h1 style="margin-top:12px">Historial de cambios</h1>
+  <p class="mute" style="margin-top:-6px">Aquí queda quién agregó, modificó o borró algo en la app, con su cargo.</p>
+  ${quien.length > 1 ? `<div class="tabs" style="margin-bottom:12px"><button class="${f ? '' : 'on'}" data-f="">Todos</button>${quien.map(q => `<button class="${f === q ? 'on' : ''}" data-f="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}
+  ${ls.length ? Object.entries(dias).map(([d, es]) => `<h3 class="small mute" style="margin:14px 2px 6px;text-transform:uppercase;letter-spacing:.04em">${d === hoy() ? 'Hoy' : esc(fFecha(d))}</h3><div class="list">${es.map(cambioItem).join('')}</div>`).join('') : empty('list', 'Todavía no hay cambios. Cuando alguien de la directiva agregue o modifique algo, aparecerá aquí.')}`;
+  $$('[data-f]', V).forEach(b => b.onclick = () => { VIEWS.cambios.f = b.dataset.f; VIEWS.cambios(V); });
+};
+
 /* Arranque */
 window.go = go; window.editJoven = editJoven;
+LOGSNAP = mapaLog();
 render();
 entrada();
 iniciarSync();

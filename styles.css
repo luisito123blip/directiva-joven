@@ -175,3 +175,10 @@ body.gated{overflow:hidden}
 #gname,#gsub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gbtn{justify-content:center;text-align:center}
 .gbox input:focus{outline:none;box-shadow:0 0 0 3px #fbbf24}
+/* v18: cargo al ingresar e historial de cambios */
+.gcargos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.gcar{padding:12px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.28)!important;background:rgba(255,255,255,.08)!important;color:#fff!important;font-weight:600;font-size:15px;justify-content:center;text-align:center}
+.gcar.on{background:#fff!important;color:#4c1d95!important;border-color:#fff!important;box-shadow:0 0 0 3px #fbbf24}
+#gc input{margin-bottom:12px}
+.gno{display:block;width:100%;margin-top:10px;background:none!important;border:0!important;color:rgba(255,255,255,.8)!important;text-decoration:underline;font-size:14px;justify-content:center}
+.item.cmb .tx b{font-weight:600;white-space:normal}
