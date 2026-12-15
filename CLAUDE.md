@@ -16,6 +16,7 @@ dispositivo (clave `dj.datos`; movimientos en `D.caja` con `fondo` general|misio
 - v14: la cabecera siempre dice «Administración juvenil»; debajo, grupo · iglesia.
 - v15: solo sirven (rol automático, orden de culto, predicador) los bautizados y llenos del Espíritu Santo: `puede(j)`; `sirve(j)` = servidor activo que puede. Simpatizantes, amigos y no llenos no entran; la validación del evento lo impide.
 - v16: el aseo (`aseoJ`) lo hacen los bautizados no inactivos, llenos o no; los simpatizantes no.
+- v17: ícono nuevo (llama sobre Biblia abierta: icon.svg, icon-maskable.svg y PNG 192/512/maskable/apple-touch 180/favicon 32). Entrada con el nombre (`entrada()`, LS `dj.yo`, el mismo nombre que firma los cambios), saludo «Buenos días, Nombre», «Tu nombre» en Más. Instalar la app: `beforeinstallprompt`, pasos para iPhone/Android (`instalar()`), tarjeta en Inicio ocultable (LS `dj.instOcu`). Las pruebas de Playwright deben poner `dj.yo` con addInitScript para saltar la entrada.
 - Al publicar versión nueva: subir `APPV` en app.js, `?v=N` en index.html y sw.js, y caché `dj-vN` en sw.js.
 - Pruebas: `python3 -m http.server` + Playwright; botón «Probar con datos de ejemplo» en Inicio.
 

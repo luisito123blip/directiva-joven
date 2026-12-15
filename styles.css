@@ -66,7 +66,7 @@ nav.bot svg,.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-widt
 .att button.on{background:var(--okb);border-color:var(--ok);color:var(--ok);font-weight:600}
 .empty{text-align:center;padding:34px 16px;color:var(--mute)}
 .empty .ic{width:44px;height:44px;margin-bottom:8px;color:var(--pri2)}
-.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:12px;z-index:30;font-size:14px;max-width:min(92vw,460px);box-shadow:0 10px 30px rgba(0,0,0,.25);animation:tu .2s ease-out}
+.toast{z-index:120!important;position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:12px;z-index:30;font-size:14px;max-width:min(92vw,460px);box-shadow:0 10px 30px rgba(0,0,0,.25);animation:tu .2s ease-out}
 @keyframes tu{from{opacity:0;transform:translate(-50%,10px)}}
 .bar{height:8px;border-radius:9px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;background:var(--pri2)}
 .chart{display:flex;align-items:flex-end;gap:4px;height:90px;margin-top:8px}
@@ -142,3 +142,36 @@ nav.bot .dsk,nav.bot .xnav{display:none}
 .mtab{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px;margin:12px 0 8px}
 .mtab div{background:rgba(255,255,255,.14);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;min-width:0}
 .mtab div.z{opacity:.55}.mtab span{font-size:11px;text-transform:uppercase;opacity:.8}.mtab b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mtab i{font-style:normal;font-size:11px;opacity:.8;white-space:nowrap}
+
+/* v17: logo, entrada con nombre e instalación */
+.top .logo{background:none;padding:0;overflow:hidden;box-shadow:0 0 0 1.5px rgba(255,255,255,.35)}
+.top .logo svg{width:100%;height:100%;display:block}
+.logo-xl{background:none;overflow:hidden;box-shadow:0 10px 30px rgba(109,40,217,.35)}
+.logo-xl svg{width:100%;height:100%;display:block}
+body.gated{overflow:hidden}
+#gate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px;background:radial-gradient(120% 80% at 50% 0%,#7e22ce 0%,#4c1d95 55%,#2e1065 100%);color:#fff;animation:gin .45s ease both;overflow:auto}
+#gate.out{animation:gout .4s ease both}
+@keyframes gin{from{opacity:0}to{opacity:1}}
+@keyframes gout{to{opacity:0;transform:scale(1.04)}}
+.gbox{width:100%;max-width:380px;text-align:center}
+.gbox .glogo{width:104px;height:104px;border-radius:26px;box-shadow:0 16px 40px rgba(0,0,0,.35),0 0 0 2px rgba(255,255,255,.18);animation:gpop .6s .1s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes gpop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+.gbox h1{color:#fff;font-size:28px;margin:18px 0 2px;letter-spacing:-.02em}
+.gsub{margin:0 0 26px;color:rgba(255,255,255,.75)}
+.gbox form{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:18px;text-align:left;backdrop-filter:blur(8px)}
+.gbox .f span{color:rgba(255,255,255,.9)}
+.gbox input{font-size:18px;padding:14px 16px;border-radius:14px;border:0;background:#fff;color:var(--ink)}
+.gbox input.err{box-shadow:0 0 0 3px #fca5a5}
+.gbtn{width:100%;margin-top:6px;padding:14px;font-size:17px;border-radius:14px;background:linear-gradient(135deg,#f59e0b,#fbbf24)!important;color:#2e1065!important;border:0!important;font-weight:800}
+.gbox blockquote{margin:22px 4px 0;font-size:13.5px;line-height:1.5;color:rgba(255,255,255,.72);font-style:italic}
+.gbox cite{display:block;margin-top:4px;font-style:normal;font-weight:700;color:#fde68a}
+.instc{display:flex;gap:12px;align-items:flex-start;background:linear-gradient(135deg,var(--soft),var(--card))}
+.instc .ilogo,.instb .ilogo{width:48px;height:48px;border-radius:13px;flex:none}
+.instb{display:flex;gap:12px;align-items:center;width:100%;font:inherit;color:inherit;cursor:pointer}
+.inst{text-align:center}.inst .ilogo{width:72px;height:72px;border-radius:18px;margin-top:6px}.inst h2{margin:10px 0 4px}
+.ipasos{padding-left:22px;margin:14px 0 18px;line-height:1.6}.ipasos li{margin-bottom:6px}
+.card.yo{display:flex;gap:12px;align-items:center}
+.card.yo .avt{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:18px;color:#fff;background:linear-gradient(135deg,#6d28d9,#c026d3);flex:none}
+#gname,#gsub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gbtn{justify-content:center;text-align:center}
+.gbox input:focus{outline:none;box-shadow:0 0 0 3px #fbbf24}

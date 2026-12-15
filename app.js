@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 16;
+const APPV = 17;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -84,6 +84,45 @@ const IC = {
 const ic = (n, c = 'ic') => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 
 /* ---------- Utilidades de interfaz ---------- */
+/* Logo, entrada con el nombre e instalación */
+const LOGO_SVG = "<svg class=\"§c\" aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><defs><linearGradient id=\"§b\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#4c1d95\"/><stop offset=\".55\" stop-color=\"#7e22ce\"/><stop offset=\"1\" stop-color=\"#c026d3\"/></linearGradient><linearGradient id=\"§f\" x1=\"0\" y1=\"1\" x2=\"0\" y2=\"0\"><stop offset=\"0\" stop-color=\"#f59e0b\"/><stop offset=\"1\" stop-color=\"#fde68a\"/></linearGradient><radialGradient id=\"§g\" cx=\".5\" cy=\".42\" r=\".5\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".22\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></radialGradient></defs><rect width=\"512\" height=\"512\" rx=\"112\" fill=\"url(#§b)\"/><circle cx=\"256\" cy=\"226\" r=\"190\" fill=\"url(#§g)\"/><path d=\"M256 92c34 52 74 82 74 132 0 44-33 76-74 76s-74-32-74-76c0-30 17-52 34-72 2 26 13 42 28 47-9-40-2-75 12-107z\" fill=\"url(#§f)\"/><path d=\"M256 196c14 20 28 32 28 52 0 18-12 30-28 30s-28-12-28-30c0-18 12-32 28-52z\" fill=\"#fff\" opacity=\".85\"/><path d=\"M256 404c-40-26-88-34-150-26V258c62-8 110 2 150 30z\" fill=\"#fff\"/><path d=\"M256 404c40-26 88-34 150-26V258c-62-8-110 2-150 30z\" fill=\"#f3e8ff\"/><path d=\"M256 288v116\" stroke=\"#7e22ce\" stroke-width=\"6\" stroke-linecap=\"round\" opacity=\".5\"/><path d=\"M134 300c38-5 70 0 98 14M134 330c38-5 70 0 98 14M380 300c-38-5-70 0-98 14M380 330c-38-5-70 0-98 14\" stroke=\"#c4b5fd\" stroke-width=\"8\" stroke-linecap=\"round\" fill=\"none\"/></svg>";
+let nLogo = 0;
+const logo = (c = '') => { const p = 'lg' + (++nLogo); return LOGO_SVG.replace(/§c/, c).replace(/§/g, p); };
+const nomP = t => String(t || '').trim().replace(/\s+/g, ' ').split(' ').map(w => w ? w[0].toLocaleUpperCase('es') + w.slice(1) : w).join(' ');
+const yoNombre = () => (LS.get('dj.yo') || '').trim();
+function entrada(){
+  if(yoNombre() || $('#gate')) return;
+  const el = document.createElement('div'); el.id = 'gate';
+  el.innerHTML = `<div class="gbox">${logo('glogo')}<h1>Administración juvenil</h1><p class="gsub">La app de la directiva de jóvenes</p>
+  <form id="gf" autocomplete="off"><label class="f"><span>¿Cómo te llamas?</span><input name="n" placeholder="Escribe tu nombre" maxlength="40" autocapitalize="words" enterkeyhint="go"></label>
+  <button class="pri gbtn" type="submit">Ingresar</button></form>
+  <blockquote>«Ninguno tenga en poco tu juventud; pero sé ejemplo de los fieles en palabra, en conversación, en caridad, en espíritu, en fe, en limpieza.»<cite>1 Timoteo 4:12</cite></blockquote></div>`;
+  document.body.appendChild(el); document.body.classList.add('gated');
+  const f = $('#gf', el); setTimeout(() => { try{ f.n.focus(); }catch(e){} }, 350);
+  f.onsubmit = ev => {
+    ev.preventDefault(); const n = nomP(f.n.value);
+    if(!n){ f.n.focus(); f.n.classList.add('err'); toast('Escribe tu nombre para ingresar'); return; }
+    LS.set('dj.yo', n); el.classList.add('out'); document.body.classList.remove('gated');
+    setTimeout(() => el.remove(), 400); render(); toast('¡Bienvenido(a), ' + n.split(' ')[0] + '! 🙌');
+  };
+}
+function cambiarNombre(){
+  form('Tu nombre', [{k:'n', label:'¿Cómo te llamas?', req:true, ph:'Escribe tu nombre'}], {n:yoNombre()}, o => { LS.set('dj.yo', nomP(o.n)); toast('Listo, ' + nomP(o.n).split(' ')[0]); });
+}
+let instEv = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if(['', '#inicio', '#mas'].includes(location.hash)) render(); });
+window.addEventListener('appinstalled', () => { instEv = null; LS.set('dj.inst', '1'); toast('¡Listo! La app ya está en tu pantalla de inicio'); });
+const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const instalada = () => { try{ return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }catch(e){ return false; } };
+const puedeInstalar = () => !ART && !instalada() && location.protocol.startsWith('http');
+function instalar(){
+  if(instEv){ const e = instEv; e.prompt(); e.userChoice.then(r => { instEv = null; if(r.outcome === 'accepted') LS.set('dj.inst', '1'); render(); }).catch(() => {}); return; }
+  const pasos = esIOS()
+    ? ['Abre esta página en <b>Safari</b>.', 'Toca el botón <b>Compartir</b> (el cuadro con la flecha hacia arriba).', 'Elige <b>«Agregar a inicio»</b> y toca <b>Agregar</b>.']
+    : ['Abre esta página en <b>Google Chrome</b>.', 'Toca el menú <b>⋮</b> (arriba a la derecha).', 'Elige <b>«Instalar app»</b> o <b>«Agregar a la pantalla principal»</b>.'];
+  sheet(`<div class="inst">${logo('ilogo')}<h2>Instalar Administración juvenil</h2><p class="mute">Quedará en tu pantalla de inicio como cualquier app: se abre a pantalla completa y funciona sin internet.</p></div>
+  <ol class="ipasos">${pasos.map(p => `<li>${p}</li>`).join('')}</ol><button class="pri" style="width:100%" data-ok>Entendido</button>`, el => { $('[data-ok]', el).onclick = closeSheet; });
+}
 function toast(t){ $$('.toast').forEach(x => x.remove()); const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2600 + Math.min(3000, t.length * 30)); }
 function sheet(html, onOpen){
   closeSheet();
@@ -190,7 +229,7 @@ function pasos(){
   ];
 }
 function bienvenida(V){
-  V.innerHTML = `<div class="hero"><div class="logo-xl">AJ</div><h1>Bienvenidos a Administración juvenil</h1><p>Todo el trabajo del ministerio de jóvenes en un solo lugar: programación, jóvenes, cultos, visitas y finanzas.</p></div>
+  V.innerHTML = `<div class="hero"><div class="logo-xl">${logo()}</div><h1>Bienvenidos a Administración juvenil</h1><p>Todo el trabajo del ministerio de jóvenes en un solo lugar: programación, jóvenes, cultos, visitas y finanzas.</p></div>
   <div class="steps">
     <button class="step" id="w1"><b>1</b><div><strong>Configura tu grupo</strong><span>Nombre del grupo, iglesia y moneda.</span></div></button>
     <button class="step" id="w2"><b>2</b><div><strong>Carga la lista de jóvenes</strong><span>Pégala desde Excel, Word, un PDF o WhatsApp. O agrégalos uno por uno.</span></div></button>
@@ -209,7 +248,10 @@ VIEWS.inicio = V => {
   const prom = rm.length ? Math.round(rm.reduce((s, r) => s + (r.presentes || []).length + (+r.visitas || 0), 0) / rm.length) : 0;
   const hr = new Date().getHours(), ps = pasos(), hechos = ps.filter(x => x[1]).length, verPasos = hechos < ps.length && LS.get('dj.pasos') !== '0';
   const fh = fFecha(hoy());
-  V.innerHTML = `<div class="hello"><h1>${hr < 12 ? 'Buenos días' : hr < 19 ? 'Buenas tardes' : 'Buenas noches'} 👋</h1><p class="mute">${fh[0].toUpperCase() + fh.slice(1)} de ${new Date().getFullYear()}</p></div>
+  setTimeout(() => { const a = $('#iIns'), b = $('#iOcu'); if(a) a.onclick = instalar; if(b) b.onclick = () => { LS.set('dj.instOcu', '1'); render(); }; }, 0);
+  const yo = yoNombre().split(' ')[0], verInst = puedeInstalar() && LS.get('dj.instOcu') !== '1';
+  V.innerHTML = `<div class="hello"><h1>${hr < 12 ? 'Buenos días' : hr < 19 ? 'Buenas tardes' : 'Buenas noches'}${yo ? ', ' + esc(yo) : ''} 👋</h1><p class="mute">${fh[0].toUpperCase() + fh.slice(1)} de ${new Date().getFullYear()}</p></div>
+  ${verInst ? `<div class="card instc">${logo('ilogo')}<div style="flex:1;min-width:0"><b>Instala la app en tu celular</b><div class="small mute">Ábrela desde tu pantalla de inicio, a pantalla completa y sin internet.</div><div class="row" style="margin-top:8px"><button class="pri sm" id="iIns">Instalar</button><button class="sm" id="iOcu">Ahora no</button></div></div></div>` : ''}
   ${verPasos ? `<div class="card pasos"><div class="row" style="justify-content:space-between"><b>Primeros pasos · ${hechos} de ${ps.length}</b><button class="sm" id="pOcu">Ocultar</button></div><div class="bar" style="margin:8px 0 6px"><i style="width:${hechos / ps.length * 100}%"></i></div>${ps.map(([t, ok], i) => `<button class="paso ${ok ? 'ok' : ''}" data-paso="${i}"><span class="ck">${ok ? '✓' : i + 1}</span>${esc(t)}</button>`).join('')}</div>` : ''}
   <div class="grid g4" style="margin-bottom:12px">
     <button class="stat" onclick="go('jovenes')"><b>${act}</b><span>jóvenes activos de ${js.length}</span></button>
@@ -1030,7 +1072,10 @@ function buscar(){
 
 /* Más */
 VIEWS.mas = V => {
-  V.innerHTML = `<h1>Más</h1><div class="list">${[
+  V.innerHTML = `<h1>Más</h1>
+  <div class="card yo"><div class="avt">${esc((yoNombre() || '?')[0].toUpperCase())}</div><div style="flex:1;min-width:0"><b>${esc(yoNombre() || 'Sin nombre')}</b><div class="small mute">${esc(D.cfg.grupo || '')}</div></div><button class="sm" id="cNom">Cambiar</button></div>
+  ${puedeInstalar() ? `<button class="card instb" id="mIns">${logo('ilogo')}<div style="flex:1;text-align:left"><b>Instalar la app</b><div class="small mute">Tenla en tu pantalla de inicio</div></div>${ic('download')}</button>` : ''}
+  <div class="list">${[
     ['inicio','home','Panel de inicio', 'Resumen, cumpleaños y quién necesita visita'],
     ['caja','cash','Ofrendas y finanzas', `Caja: ${money(saldo())} · Gastos de directiva · Presupuesto`],
     ['misiones','star','Ofrendas misioneras', `Fondo misionero: ${money(saldo('misiones'))}`],
@@ -1044,7 +1089,8 @@ VIEWS.mas = V => {
     ['tareas','tasks','Tareas', `${tareasPend().length} pendientes`],
     ['ajustes','gear','Ajustes, compartir y respaldo', SY.aready ? 'Datos compartidos en línea' : syncInfo() ? 'Conectado al grupo «' + syncInfo().gid + '»' : 'Comparte los datos entre los celulares de la directiva']
   ].map(([h, i, t, s]) => `<a class="item" href="#${h}" style="text-decoration:none">${ic(i)}<div class="tx"><b>${t}</b><span>${s}</span></div></a>`).join('')}</div>
-  <p class="small mute" style="text-align:center">Administración juvenil · v${APPV}<br>Tus datos se guardan solo en este dispositivo.</p>`;
+  <p class="small mute" style="text-align:center">Administración juvenil · v${APPV}<br>${ART ? 'Los datos se comparten con quienes tengan acceso a esta página.' : enLinea() ? 'Datos compartidos con la directiva.' : 'Tus datos se guardan en este dispositivo.'}</p>`;
+  $('#cNom', V).onclick = cambiarNombre; const mi = $('#mIns', V); if(mi) mi.onclick = instalar;
 };
 
 /* Contabilidad: dos fondos (General y Misiones), libro diario, estado mensual, gastos de directiva y presupuesto */
@@ -1560,5 +1606,6 @@ function bindSync(V){
 /* Arranque */
 window.go = go; window.editJoven = editJoven;
 render();
+entrada();
 iniciarSync();
 if(!ART && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
