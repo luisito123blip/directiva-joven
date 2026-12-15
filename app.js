@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 26;
+const APPV = 27;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -278,8 +278,8 @@ const proxEventos = () => vals(D.eventos).filter(e => e.fecha >= hoy() || (e.sin
 const tareasPend = () => vals(D.tareas).filter(t => !t.hecho).sort((a, b) => (a.fecha || '9').localeCompare(b.fecha || '9'));
 
 /* ---------- Rutas ---------- */
-const NAV = [['agenda','Programación','cal'],['jovenes','Jóvenes','users'],['asistencia','Cultos','check'],['visitas','Visitas','door'],['caja','Finanzas','cash']];
-const NAV2 = [['ordenes','Órdenes de culto','clip'],['aseo','Cronograma de aseo','broom'],['simpatizantes','Simpatizantes','heart'],['buzon','Buzón de la directiva','idea'],['semana','Semana juvenil','star'],['cumples','Cumpleaños','cake'],['servicio','Registro de servicio','chart'],['misiones','Ofrendas misioneras','star'],['directiva','Directiva y actas','users'],['tareas','Tareas','tasks'],['ajustes','Ajustes','gear']];
+const NAV = [['agenda','Programa','cal'],['jovenes','Jóvenes','users'],['asistencia','Cultos','check'],['ordenes','Órdenes','clip'],['aseo','Aseo','broom'],['visitas','Visitas','door'],['caja','Finanzas','cash']];
+const NAV2 = [['simpatizantes','Simpatizantes','heart'],['buzon','Buzón de la directiva','idea'],['semana','Semana juvenil','star'],['cumples','Cumpleaños','cake'],['servicio','Registro de servicio','chart'],['misiones','Ofrendas misioneras','star'],['directiva','Directiva y actas','users'],['tareas','Tareas','tasks'],['ajustes','Ajustes','gear']];
 const SUB = {joven:'jovenes', reunion:'asistencia', evento:'agenda', rol:'ordenes', semana:'agenda', misiones:'caja'};
 function route(){ const [r, id] = (location.hash.slice(1) || 'inicio').split('/'); return {r, id:id && decodeURIComponent(id)}; }
 const go = h => { location.hash = h; };
@@ -349,7 +349,7 @@ VIEWS.inicio = V => {
   <div class="dash">
   ${(() => { const sab = sabados(hoy(), iso(new Date(Date.now() + 7 * 864e5)))[0]; if(!sab) return ''; const e = vals(D.eventos).find(x => x.fecha === sab && TIPOS.includes(x.tipo)), a = vals(D.aseo).find(x => x.fecha === sab);
     return `<section><h2>${ic('star')} ${sab === hoy() ? 'Hoy sábado' : 'Este sábado'} · ${fCorta(sab)}</h2><div class="card">${e ? `<a href="#evento/${e.id}" style="color:inherit;text-decoration:none"><b>${esc(e.titulo)}</b>${e.hora ? ' · ' + fHora(e.hora) : ''}<div class="small" style="margin-top:6px;line-height:1.6">${Object.entries(e.roles || {}).filter(([, v]) => rolNames(v)).map(([r, v]) => `<span class="mute">${esc(r)}:</span> ${esc(rolNames(v))}`).join('<br>')}</div></a>` : `<span class="mute">No hay orden de culto.</span> <a href="#ordenes">Preparar orden de culto</a>`}
-    <div class="small" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)"><span class="mute">Aseo:</span> ${a ? esc((a.personas || []).map(jn).join(', ')) : '<a href="#aseo">sin asignar</a>'}</div></div></section>`; })()}
+    <div class="small" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)"><span class="mute">Aseo:</span> ${a ? esc(aseoNom(a).join(', ')) : '<a href="#aseo">sin asignar</a>'}</div></div></section>`; })()}
   ${(() => { const vs = visProg().filter(v => v.fecha <= iso(new Date(Date.now() + 7 * 864e5))); return vs.length ? `<section><div class="row" style="justify-content:space-between"><h2>${ic('door')} Visitas programadas</h2><a class="btn sm" href="#visitas">Cronograma</a></div><div class="list">${vs.slice(0, 5).map(visitaItem).join('')}</div></section>` : ''; })()}
   ${(() => { const n = vals(D.sugerencias).filter(x => x.estado === 'Nueva' || !x.estado); const u = vals(D.sugerencias).sort((a, b) => b.t.localeCompare(a.t)).slice(0, 2); return u.length ? `<section><div class="row" style="justify-content:space-between"><h2>${ic('idea')} Buzón de la directiva${n.length ? ` <span class="pill">${n.length} nuevas</span>` : ''}</h2><a class="btn sm" href="#buzon">Ver todo</a></div><div class="list">${u.map(sugItem).join('')}</div></section>` : ''; })()}
   ${ries.length ? `<section><div class="row" style="justify-content:space-between"><h2>${ic('alert')} Necesitan una visita</h2><a class="btn sm" href="#visitas">Ir a Visitas</a></div><p class="small mute" style="margin-top:-6px">Faltaron a las últimas ${D.cfg.faltas} reuniones o más.</p><div class="list">${ries.slice(0, 6).map(j => `<div class="item" onclick="go('joven/${j.id}')">${av(j.nombre)}<div class="tx"><b>${esc(j.nombre)}</b><span>${faltasSeguidas(j.id)} faltas seguidas${ultimaAsist(j.id) ? ' · vino por última vez el ' + fCorta(ultimaAsist(j.id)) : ''}</span></div>${j.tel ? `<a class="btn sm" onclick="event.stopPropagation()" target="_blank" rel="noopener" href="${waLink(j.tel, `¡Hola ${j.nombre.split(' ')[0]}! Te hemos extrañado en el culto de jóvenes. ¿Cómo estás? Estamos orando por ti 🙏`)}">${ic('wa')}</a>` : ''}</div>`).join('')}</div></section>` : ''}
@@ -370,13 +370,15 @@ VIEWS.inicio = V => {
 const EST = ['Nuevo','Activo','Inactivo'];
 const estPill = e => `<span class="pill ${e === 'Activo' ? 'ok' : e === 'Inactivo' ? 'bad' : ''}">${esc(e || 'Activo')}</span>`;
 let fJ = {q:'', e:'Todos', c:''};
-const CONDS = [['b', 'Bautizado — aún no lleno del Espíritu Santo'], ['bl', 'Bautizado y lleno del Espíritu Santo'], ['s', 'Simpatizante (no bautizado)'], ['sl', 'Simpatizante lleno del Espíritu Santo']];
-const condDe = j => (j.bautizado ? 'b' : 's') + (j.espiritu ? 'l' : '');
-const puede = j => !!(j && j.bautizado && j.espiritu && j.estado !== 'Inactivo'); // solo bautizados y llenos del E. S. sirven
+const CONDS = [['?', 'Sin registrar todavía'], ['b', 'Bautizado — aún no lleno del Espíritu Santo'], ['bl', 'Bautizado y lleno del Espíritu Santo'], ['s', 'Simpatizante (no bautizado)'], ['sl', 'Simpatizante lleno del Espíritu Santo']];
+const sinCond = j => j.bautizado == null; // importados sin dato de condición espiritual
+const esSimp = j => j.bautizado === false;
+const condDe = j => sinCond(j) ? '?' : (j.bautizado ? 'b' : 's') + (j.espiritu ? 'l' : '');
+const puede = j => !!(j && j.estado !== 'Inactivo' && (sinCond(j) || (j.bautizado && j.espiritu))); // solo bautizados y llenos del E. S. sirven
 const sirve = j => !!(j.servidor && puede(j));
 const porQueNo = j => !j.bautizado ? 'es simpatizante (no bautizado)' : !j.espiritu ? 'aún no ha recibido el Espíritu Santo' : 'está inactivo';
-const condTxt = j => j.bautizado ? (j.espiritu ? 'Bautizado y lleno del E. S.' : 'Bautizado, no lleno del E. S.') : (j.espiritu ? 'Simpatizante, lleno del E. S.' : 'Simpatizante');
-const FCOND = [['ver', 'Por verificar', j => j.verificar], ['jov', 'Jóvenes', j => j.etapa !== 'Adolescente'], ['ado', 'Adolescentes', j => j.etapa === 'Adolescente'], ['cas', 'Casados', j => /casad/i.test(j.civil || '')], ['sol', 'Solteros', j => /solter/i.test(j.civil || '')], ['bau', 'Bautizados', j => j.bautizado], ['lle', 'Llenos del E. S.', j => j.espiritu], ['nol', 'No llenos', j => !j.espiritu], ['sim', 'Simpatizantes', j => !j.bautizado], ['ser', 'Servidores activos', sirve], ['nps', 'No pueden servir', j => !puede(j)]];
+const condTxt = j => sinCond(j) ? 'Condición sin registrar' : j.bautizado ? (j.espiritu ? 'Bautizado y lleno del E. S.' : 'Bautizado, no lleno del E. S.') : (j.espiritu ? 'Simpatizante, lleno del E. S.' : 'Simpatizante');
+const FCOND = [['ver', 'Por verificar', j => j.verificar], ['jov', 'Jóvenes', j => j.etapa !== 'Adolescente'], ['ado', 'Adolescentes', j => j.etapa === 'Adolescente'], ['cas', 'Casados', j => /casad/i.test(j.civil || '')], ['sol', 'Solteros', j => /solter/i.test(j.civil || '')], ['bau', 'Bautizados', j => j.bautizado], ['lle', 'Llenos del E. S.', j => j.espiritu], ['nol', 'No llenos', j => j.espiritu === false], ['sim', 'Simpatizantes', esSimp], ['sinc', 'Condición sin registrar', sinCond], ['ser', 'Servidores activos', sirve], ['nps', 'No pueden servir', j => !puede(j)]];
 const normN = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
 VIEWS.jovenes = V => {
   const all = J(), cE = e => all.filter(j => (j.estado || 'Activo') === e).length;
@@ -391,8 +393,9 @@ VIEWS.jovenes = V => {
     $('#jn').textContent = l.length === all.length ? `${all.length} jóvenes` : `${l.length} de ${all.length}`;
     $('#jl').innerHTML = l.length ? `<div class="list">${l.map(j => `<div class="item" onclick="go('joven/${j.id}')">${av(j.nombre)}<div class="tx"><b>${esc(j.nombre)}</b><span>${[edad(j.nac) != null ? edad(j.nac) + ' años' : j.etapa === 'Adolescente' ? 'Adolescente' : '', condTxt(j), j.verificar ? '<b style="display:inline;color:var(--warn)">⚠ verificar</b>' : '', j.servidor ? '<b style="display:inline;font-weight:600;color:var(--ok)">Servidor</b>' : ''].filter(Boolean).join(' · ')}</span></div>${estPill(j.estado)}</div>`).join('')}</div>` : empty('users', all.length ? 'Nadie coincide con la búsqueda.' : 'Todavía no hay jóvenes registrados.', all.length ? '' : '<div class="row" style="justify-content:center"><button class="pri" onclick="importarJovenes()">Importar lista</button><button onclick="editJoven()">Agregar uno</button></div>');
   };
-  V.innerHTML = `<div class="ph"><h1>Jóvenes</h1><div class="row"><button class="sm" id="imp">${ic('upload')} Importar</button><button class="sm" id="exp">${ic('download')} Exportar</button></div></div>
+  V.innerHTML = `<div class="ph"><h1>Jóvenes</h1><div class="row"><button class="sm" id="cmj">${ic('heart')} Condición espiritual</button><button class="sm" id="imp">${ic('upload')} Importar</button><button class="sm" id="exp">${ic('download')} Exportar</button></div></div>
    <div class="mini">${[['Todos', all.length, 'Total'], ['Activo', cE('Activo'), 'Activos'], ['Nuevo', cE('Nuevo'), 'Nuevos'], ['Inactivo', cE('Inactivo'), 'Inactivos']].map(([e, n, l]) => `<button data-e="${e}" class="${fJ.e === e ? 'on' : ''}"><b>${n}</b><span>${l}</span></button>`).join('')}</div>
+   ${all.filter(sinCond).length ? `<div class="card small" style="border-color:var(--warn);background:var(--warnb)"><b>${all.filter(sinCond).length} jóvenes no tienen registrada su condición espiritual</b> (bautizado, simpatizante, lleno del Espíritu Santo). Se necesita para el aseo, los órdenes de culto y la lista de simpatizantes. <button class="sm pri" onclick="condMasiva()" style="margin-top:6px">Marcar ahora</button></div>` : ''}
    <div class="tabs">${[['', 'Todos'], ...FCOND].map(([k, t, f]) => `<button class="${fJ.c === k ? 'on' : ''}" data-c="${k}">${t}${f ? ` <span class="mute">${all.filter(f).length}</span>` : ''}</button>`).join('')}</div>
    <div class="row" style="flex-wrap:nowrap;margin-bottom:10px"><input id="q" type="search" placeholder="Buscar por nombre, teléfono o ministerio" value="${esc(fJ.q)}" style="flex:1"><select id="ord" style="width:auto;flex:none" aria-label="Ordenar">${[['nombre', 'A–Z'], ['cumple', 'Cumpleaños'], ['edad', 'Edad'], ['reciente', 'Recientes']].map(([k, t]) => `<option value="${k}" ${fJ.o === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
    <div class="row small mute" style="justify-content:space-between;margin-bottom:8px"><span id="jn"></span><span><a href="#simpatizantes">Simpatizantes</a> · <a href="#cumples">Cumpleaños</a> · <a href="#servicio">Quién ha servido</a></span></div>
@@ -401,7 +404,7 @@ VIEWS.jovenes = V => {
   $('#ord').onchange = e => { fJ.o = e.target.value; draw(); };
   $$('[data-e]', V).forEach(b => b.onclick = () => { fJ.e = b.dataset.e; VIEWS.jovenes(V); });
   $$('[data-c]', V).forEach(b => b.onclick = () => { fJ.c = b.dataset.c; VIEWS.jovenes(V); });
-  $('#imp').onclick = importarJovenes; $('#exp').onclick = exportarJovenes;
+  $('#imp').onclick = importarJovenes; $('#exp').onclick = exportarJovenes; $('#cmj').onclick = condMasiva;
   draw(); fab(() => editJoven());
 };
 
@@ -487,6 +490,17 @@ async function textoPDF(f){
   }
   return out.join('\n');
 }
+function condMasiva(){
+  const js = J().filter(j => j.estado !== 'Inactivo').sort((a, b) => sinCond(b) - sinCond(a) || a.nombre.localeCompare(b.nombre, 'es'));
+  sheet(`<h2>Condición espiritual</h2><p class="small mute" style="margin-top:0">Marca a cada joven. Solo los bautizados hacen aseo y solo los bautizados y llenos del Espíritu Santo sirven en el culto.</p>
+  <div class="tbl" style="max-height:58vh"><table><tbody>${js.map(j => `<tr><td style="vertical-align:middle"><b>${esc(j.nombre)}</b></td><td style="width:52%"><select data-cm="${j.id}" style="min-height:38px;padding:6px 8px">${CONDS.map(([k, t]) => `<option value="${k}" ${condDe(j) === k ? 'selected' : ''}>${esc(t.replace(' — aún', ', aún'))}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+  <div class="row end" style="margin-top:12px"><button data-x>Cancelar</button><button class="pri" data-g>Guardar</button></div>`, el => {
+    $('[data-x]', el).onclick = closeSheet;
+    $('[data-g]', el).onclick = () => { let n = 0; $$('[data-cm]', el).forEach(sel => { const j = D.jovenes[sel.dataset.cm], c = sel.value; if(condDe(j) === c) return; n++;
+      if(c === '?'){ j.bautizado = null; j.espiritu = null; } else { j.bautizado = c[0] === 'b'; j.espiritu = c.includes('l'); if(j.servidor && !(j.bautizado && j.espiritu)) j.servidor = false; } });
+      closeSheet(); save(); render(); toast(n ? `Condición actualizada a ${n} joven(es)` : 'Sin cambios'); };
+  });
+}
 function importarJovenes(){
   sheet(`<h2>Importar jóvenes</h2>
   <p class="small" style="margin-top:0">Copia la lista desde <b>Excel, Word, un PDF o WhatsApp</b> y pégala aquí: un joven por renglón, con su nombre y, si los tienes, el celular, la fecha de nacimiento y el estado, en cualquier orden. Si la primera fila tiene títulos (Nombre, Teléfono, Fecha de nacimiento…), se usan para reconocer cada columna.</p>
@@ -532,7 +546,7 @@ function exportarJovenes(){
     <button class="item" id="ex3">${ic('wa')}<div class="tx"><b>Compartir lista</b><span>Texto para WhatsApp</span></div></button></div><div class="row end"><button data-x>Cerrar</button></div>`, el => {
     $('[data-x]', el).onclick = closeSheet;
     $('#ex1', el).onclick = () => { const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const rows = [['Nombre', 'Celular', 'Fecha de nacimiento', 'Edad', 'Estado', 'Etapa', 'Estado civil', 'Bautizado', 'Lleno del Espíritu Santo', 'Simpatizante', 'Servidor activo', 'Ministerios', 'Puede servir en', 'En el grupo desde', 'Por verificar', 'Notas'], ...js.map(j => [j.nombre, j.tel, j.nac ? (j.nac.startsWith('1900') ? j.nac.slice(8) + '/' + j.nac.slice(5, 7) : j.nac.split('-').reverse().join('/')) : '', edad(j.nac) ?? '', j.estado || 'Activo', j.etapa || 'Joven', j.civil || '', si(j.bautizado), si(j.espiritu), si(!j.bautizado), si(j.servidor), (j.ministerios || []).join(', '), (j.roles || []).join(', '), j.alta ? j.alta.split('-').reverse().join('/') : '', si(j.verificar), j.notas])];
+      const rows = [['Nombre', 'Celular', 'Fecha de nacimiento', 'Edad', 'Estado', 'Etapa', 'Estado civil', 'Bautizado', 'Lleno del Espíritu Santo', 'Simpatizante', 'Servidor activo', 'Ministerios', 'Puede servir en', 'En el grupo desde', 'Por verificar', 'Notas'], ...js.map(j => [j.nombre, j.tel, j.nac ? (j.nac.startsWith('1900') ? j.nac.slice(8) + '/' + j.nac.slice(5, 7) : j.nac.split('-').reverse().join('/')) : '', edad(j.nac) ?? '', j.estado || 'Activo', j.etapa || 'Joven', j.civil || '', si(j.bautizado), si(j.espiritu), si(esSimp(j)), si(j.servidor), (j.ministerios || []).join(', '), (j.roles || []).join(', '), j.alta ? j.alta.split('-').reverse().join('/') : '', si(j.verificar), j.notas])];
       descargar(`jovenes-${hoy()}.csv`, new Blob(['﻿' + rows.map(r => r.map(q).join(';')).join('\r\n')], {type:'text/csv'}), 'Jóvenes'); closeSheet(); };
     $('#ex2', el).onclick = () => { closeSheet(); imprimirTabla(`Directorio de jóvenes — ${D.cfg.grupo}`, ['#', 'Nombre', 'Celular', 'Cumpleaños', 'Edad', 'Estado'], js.map((j, i) => [i + 1, j.nombre, j.tel || '', j.nac ? fCorta(j.nac) : '', edad(j.nac) ?? '', j.estado || 'Activo'])); };
     $('#ex3', el).onclick = () => compartir('Jóvenes', `*${D.cfg.grupo}* — Jóvenes (${js.length})\n\n` + js.map((j, i) => `${i + 1}. ${j.nombre}${j.tel ? ' — ' + j.tel : ''}`).join('\n'));
@@ -567,7 +581,7 @@ function editJoven(id, pre = {}){
     {k:'acudiente', label:'Padre, madre o acudiente (y teléfono)'},
     {k:'notas', label:'Notas y peticiones de oración', type:'textarea'},
     {k:'verificar', label:'Hay datos por verificar', type:'bool'}
-  ], {...j, cond:j.nombre ? condDe(j) : 's'}, o => { const c = o.cond; delete o.cond; o.bautizado = c[0] === 'b'; o.espiritu = c.includes('l'); if(o.servidor && !(o.bautizado && o.espiritu)){ o.servidor = false; toast('Solo los bautizados y llenos del Espíritu Santo pueden ser servidores'); } const k = id || uid(); D.jovenes[k] = {...(D.jovenes[k] || {}), ...o}; if(!id){ toast('Joven agregado'); } }, id ? () => { delete D.jovenes[id]; go('jovenes'); } : null);
+  ], {...j, cond:j.nombre ? condDe(j) : pre.simp ? 's' : '?'}, o => { const c = o.cond; delete o.cond; if(c === '?'){ o.bautizado = null; o.espiritu = null; } else { o.bautizado = c[0] === 'b'; o.espiritu = c.includes('l'); } if(o.servidor && !(o.bautizado && o.espiritu)){ o.servidor = false; toast('Solo los bautizados y llenos del Espíritu Santo pueden ser servidores'); } const k = id || uid(); D.jovenes[k] = {...(D.jovenes[k] || {}), ...o}; if(!id){ toast('Joven agregado'); } }, id ? () => { delete D.jovenes[id]; go('jovenes'); } : null);
 }
 VIEWS.joven = (V, id) => {
   const j = D.jovenes[id]; if(!j){ go('jovenes'); return; }
@@ -575,7 +589,7 @@ VIEWS.joven = (V, id) => {
   const pct = rs.length ? Math.round(pres.length / rs.length * 100) : 0, fs = faltasSeguidas(id);
   const servi = vals(D.eventos).filter(e => Object.values(e.roles || {}).some(x => (Array.isArray(x) ? x : [x]).includes(id))).sort((a, b) => b.fecha.localeCompare(a.fecha));
   V.innerHTML = `<button class="sm" onclick="history.length > 1 ? history.back() : go('jovenes')">${ic('back')} Jóvenes</button>
-  <div class="row" style="margin:14px 0">${av(j.nombre, 64)}<div style="flex:1;min-width:0"><h1 style="margin:0">${esc(j.nombre)}</h1><div class="row" style="gap:4px;margin-top:4px">${estPill(j.estado)}${j.bautizado ? '<span class="pill ok">Bautizado</span>' : '<span class="pill warn">Simpatizante</span>'}${j.espiritu ? '<span class="pill ok">Lleno del Espíritu Santo</span>' : '<span class="pill">No lleno del E. S.</span>'}${sirve(j) ? '<span class="pill ok">Servidor activo</span>' : ''}${!puede(j) && j.estado !== 'Inactivo' ? `<span class="pill warn">No puede servir: ${porQueNo(j)}</span>` : ''}${j.etapa === 'Adolescente' ? '<span class="pill">Adolescente</span>' : ''}${j.civil ? `<span class="pill">${esc(j.civil)}</span>` : ''}${j.verificar ? '<span class="pill warn">⚠ Datos por verificar</span>' : ''}</div></div></div>
+  <div class="row" style="margin:14px 0">${av(j.nombre, 64)}<div style="flex:1;min-width:0"><h1 style="margin:0">${esc(j.nombre)}</h1><div class="row" style="gap:4px;margin-top:4px">${estPill(j.estado)}${sinCond(j) ? '<span class="pill warn">Condición espiritual sin registrar</span>' : (j.bautizado ? '<span class="pill ok">Bautizado</span>' : '<span class="pill warn">Simpatizante</span>') + (j.espiritu ? '<span class="pill ok">Lleno del Espíritu Santo</span>' : '<span class="pill">No lleno del E. S.</span>')}${sirve(j) ? '<span class="pill ok">Servidor activo</span>' : ''}${!puede(j) && j.estado !== 'Inactivo' ? `<span class="pill warn">No puede servir: ${porQueNo(j)}</span>` : ''}${j.etapa === 'Adolescente' ? '<span class="pill">Adolescente</span>' : ''}${j.civil ? `<span class="pill">${esc(j.civil)}</span>` : ''}${j.verificar ? '<span class="pill warn">⚠ Datos por verificar</span>' : ''}</div></div></div>
   <div class="row" style="margin-bottom:12px">${j.tel ? `<a class="btn pri" target="_blank" rel="noopener" href="${waLink(j.tel)}">${ic('wa')} WhatsApp</a><a class="btn" href="tel:${esc(j.tel.replace(/\s/g, ''))}">${ic('phone')} Llamar</a>` : ''}<button id="ed">Editar</button></div>
   <div class="grid" style="margin-bottom:12px"><div class="stat"><b>${pct}%</b><span>asistencia (${pres.length} de ${rs.length})</span></div><div class="stat"><b style="color:${fs >= D.cfg.faltas ? 'var(--bad)' : 'inherit'}">${fs}</b><span>faltas seguidas</span></div></div>
   <div class="card"><dl class="kv">
@@ -973,8 +987,9 @@ VIEWS.semana = (V, sid) => {
 
 /* Aseo de los sábados */
 const sabados = (a, b) => { const r = []; const d = pd(a); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7)); for(; iso(d) <= b; d.setDate(d.getDate() + 7)) r.push(iso(d)); return r; };
-const aseoJ = () => J().filter(j => j.estado !== 'Inactivo' && j.bautizado && !j.sinAseo); // los simpatizantes no hacen aseo; los bautizados sí, aunque no sean llenos
-const aseoTexto = a => `🧹 *${fFecha(a.fecha)}*${a.hora ? ' · ' + fHora(a.hora) : ''}: ${(a.personas || []).map(jn).join(', ') || '—'}${a.area ? ' (' + a.area + ')' : ''}`;
+const aseoJ = () => J().filter(j => j.estado !== 'Inactivo' && j.bautizado !== false && !j.sinAseo); // los simpatizantes no hacen aseo; los bautizados sí, aunque no sean llenos
+const aseoNom = a => [...(a.personas || []).map(jn).filter(Boolean), ...String(a.otros || '').split(',').map(x => x.trim()).filter(Boolean)];
+const aseoTexto = a => `🧹 *${fFecha(a.fecha)}*${a.hora ? ' · ' + fHora(a.hora) : ''}: ${aseoNom(a).join(', ') || '—'}${a.area ? ' (' + a.area + ')' : ''}`;
 function editAseo(id, pre = {}){
   const usadas = new Set(vals(D.aseo).map(a => a.fecha));
   const a = id ? D.aseo[id] : {fecha:sabados(hoy(), '9999-12-31').find(f => !usadas.has(f)) || hoy(), personas:[], ...pre};
@@ -983,11 +998,12 @@ function editAseo(id, pre = {}){
     {k:'fecha', label:'Fecha', type:'date', req:true, half:true},
     {k:'hora', label:'Hora (opcional)', type:'time', half:true},
     {k:'area', label:'Área o tarea (opcional)', ph:'Templo, baños, patio…'},
-    {k:'personas', label:'Encargados', type:'multi', opts:ops.map(j => [j.id, j.nombre])},
+    {k:'personas', label:ops.length ? `Encargados: toca los nombres (${ops.length} disponibles)` : 'Encargados: no hay jóvenes bautizados para elegir. Escríbelos abajo o marca su condición espiritual en Jóvenes.', type:'multi', opts:ops.map(j => [j.id, j.nombre])},
+    {k:'otros', label:'Otros encargados (escribe los nombres, separados por coma)', ph:'Ej.: Hna. Rosa, Pedro'},
     {k:'notas', label:'Indicaciones (opcional)', type:'textarea', ph:'Materiales, llaves, a qué hora llegar…'},
     {k:'hecho', label:'Aseo realizado', type:'bool'}
   ];
-  campos.valid = o => o.personas.length ? null : 'Elige al menos un encargado';
+  campos.valid = o => o.personas.length || o.otros ? null : 'Toca al menos un nombre o escríbelo en «Otros encargados»';
   form(id ? 'Turno de aseo' : 'Nuevo turno de aseo', campos, a, o => { D.aseo[id || uid()] = {...(D.aseo[id] || {}), ...o}; toast(id ? 'Turno guardado' : 'Turno agregado al cronograma'); }, id ? () => delete D.aseo[id] : null);
 }
 let verAseoPas = false;
@@ -995,9 +1011,10 @@ VIEWS.aseo = V => {
   const all = vals(D.aseo).sort((a, b) => a.fecha.localeCompare(b.fecha)), fut = all.filter(a => a.fecha >= hoy()), pas = all.filter(a => a.fecha < hoy()).reverse();
   const cnt = {}; all.filter(a => a.fecha.startsWith(hoy().slice(0, 4))).forEach(a => (a.personas || []).forEach(k => cnt[k] = (cnt[k] || 0) + 1));
   const sinT = aseoJ().filter(j => !cnt[j.id]);
-  const fila = a => `<div class="item" data-as="${a.id}" style="align-items:flex-start">${fbox(a.fecha)}<div class="tx"><b>${(a.personas || []).map(k => esc(jn(k))).join(', ') || '—'}</b><span>${DIA[pd(a.fecha).getDay()]}${a.hora ? ' · ' + fHora(a.hora) : ''}${a.area ? ' · ' + esc(a.area) : ''}</span>${a.notas ? `<span style="display:block">${esc(a.notas)}</span>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><button class="sm pill ${a.hecho ? 'ok' : a.fecha < hoy() ? 'bad' : ''}" data-ah="${a.id}" style="min-height:30px;border:0">${a.hecho ? '✓ Hecho' : a.fecha < hoy() ? 'No marcado' : 'Pendiente'}</button>${a.fecha >= hoy() ? `<div class="row" style="gap:4px">${(a.personas || []).filter(k => D.jovenes[k]?.tel).map(k => `<a class="btn sm" onclick="event.stopPropagation()" target="_blank" rel="noopener" title="Recordar a ${esc(jn(k))}" href="${waLink(D.jovenes[k].tel, `¡Hola ${jn(k).split(' ')[0]}! Te recordamos que el ${fFecha(a.fecha)}${a.hora ? ' a las ' + fHora(a.hora) : ''} te toca el *aseo*${a.area ? ' (' + a.area + ')' : ''}. ¡Dios te bendiga! 🙏`)}">${ic('wa')}</a>`).join('')}</div>` : ''}</div></div>`;
+  const fila = a => `<div class="item" data-as="${a.id}" style="align-items:flex-start">${fbox(a.fecha)}<div class="tx"><b>${esc(aseoNom(a).join(', ')) || '—'}</b><span>${DIA[pd(a.fecha).getDay()]}${a.hora ? ' · ' + fHora(a.hora) : ''}${a.area ? ' · ' + esc(a.area) : ''}</span>${a.notas ? `<span style="display:block">${esc(a.notas)}</span>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><button class="sm pill ${a.hecho ? 'ok' : a.fecha < hoy() ? 'bad' : ''}" data-ah="${a.id}" style="min-height:30px;border:0">${a.hecho ? '✓ Hecho' : a.fecha < hoy() ? 'No marcado' : 'Pendiente'}</button>${a.fecha >= hoy() ? `<div class="row" style="gap:4px">${(a.personas || []).filter(k => D.jovenes[k]?.tel).map(k => `<a class="btn sm" onclick="event.stopPropagation()" target="_blank" rel="noopener" title="Recordar a ${esc(jn(k))}" href="${waLink(D.jovenes[k].tel, `¡Hola ${jn(k).split(' ')[0]}! Te recordamos que el ${fFecha(a.fecha)}${a.hora ? ' a las ' + fHora(a.hora) : ''} te toca el *aseo*${a.area ? ' (' + a.area + ')' : ''}. ¡Dios te bendiga! 🙏`)}">${ic('wa')}</a>`).join('')}</div>` : ''}</div></div>`;
   V.innerHTML = phd('Cronograma de aseo', 'Asigna a mano quién hace el aseo en cada fecha y compártelo con el grupo.', `<button class="pri" id="na">${ic('plus')} Nuevo turno</button>${fut.length ? `<button id="sha">${ic('share')} Compartir</button><button id="pra">${ic('print')} Imprimir</button>` : ''}`)
   + kpis([[fut.length, 'próximos turnos'], [pas.filter(a => !a.hecho).length, 'sin marcar como hechos', pas.some(a => !a.hecho) ? 'warn' : ''], [aseoJ().length, 'pueden hacer aseo'], [sinT.length, 'sin turno este año']])
+  + (J().some(sinCond) ? `<div class="card small" style="border-color:var(--warn);background:var(--warnb)">${J().filter(sinCond).length} jóvenes no tienen registrada su condición espiritual; mientras tanto aparecen para elegir. <button class="sm pri" onclick="condMasiva()" style="margin-top:6px">Marcar condición espiritual</button></div>` : '')
   + (fut.length ? grupoMes(fut).map(([m, l]) => `<h2>${mesTit(m)}</h2><div class="list">${l.map(fila).join('')}</div>`).join('') : empty('broom', 'No hay turnos de aseo próximos. Agrega cada fecha y elige a los encargados.', '<button class="pri" id="na2">Agregar turno</button>'))
   + (sinT.length && aseoJ().length ? `<div class="card small"><b>Aún no han tenido turno este año (${sinT.length}):</b> ${sinT.map(j => esc(j.nombre)).join(', ')}</div>` : '')
   + `<p class="small mute nota">Hacen aseo los bautizados (llenos o no del Espíritu Santo); los simpatizantes no. Para sacar a alguien, marca «No incluir en el aseo» en su ficha.</p>`
@@ -1007,7 +1024,7 @@ VIEWS.aseo = V => {
   $$('[data-ah]', V).forEach(b => b.onclick = e => { e.stopPropagation(); const a = D.aseo[b.dataset.ah]; a.hecho = !a.hecho; save(); render(); });
   const vp = $('#vp'); if(vp) vp.onclick = () => { verAseoPas = !verAseoPas; VIEWS.aseo(V); };
   const sh = $('#sha'); if(sh) sh.onclick = () => compartir('Cronograma de aseo', `*${D.cfg.grupo}* — Cronograma de aseo\n\n${fut.map(aseoTexto).join('\n')}\n\nSi no puedes en tu fecha, cambia con otro joven y avisa a la directiva. ¡Gracias por servir! 🙌`);
-  const pa = $('#pra'); if(pa) pa.onclick = () => imprimirTabla('Cronograma de aseo', ['Fecha', 'Encargados', 'Área', 'Indicaciones'], fut.map(a => [fFecha(a.fecha) + (a.hora ? ' ' + fHora(a.hora) : ''), (a.personas || []).map(jn).join(', '), a.area || '', a.notas || '']));
+  const pa = $('#pra'); if(pa) pa.onclick = () => imprimirTabla('Cronograma de aseo', ['Fecha', 'Encargados', 'Área', 'Indicaciones'], fut.map(a => [fFecha(a.fecha) + (a.hora ? ' ' + fHora(a.hora) : ''), aseoNom(a).join(', '), a.area || '', a.notas || '']));
 };
 
 /* Registro de servicio: quién ha servido y en qué */
@@ -1118,7 +1135,7 @@ VIEWS.visitas = V => {
   const tiene = j => vs.some(v => v.jovenId === j.id && (v.estado !== 'Hecho' || v.fecha >= hace30));
   const sinVisita = J().filter(j => j.estado === 'Nuevo' && !vs.some(v => v.jovenId === j.id));
   const ries = enRiesgo().filter(j => !tiene(j) && !sinVisita.includes(j));
-  const simp = J().filter(j => !j.bautizado && j.estado !== 'Inactivo' && !tiene(j) && !sinVisita.includes(j) && !ries.includes(j));
+  const simp = J().filter(j => esSimp(j) && j.estado !== 'Inactivo' && !tiene(j) && !sinVisita.includes(j) && !ries.includes(j));
   const nSug = sinVisita.length + ries.length + simp.length;
   const chips = (t, d, l, tipo) => l.length ? `<div class="card"><b>${t} (${l.length})</b><p class="small mute" style="margin:2px 0 10px">${d}</p><div class="row">${l.map(j => `<button class="sm" data-nv="${j.id}" data-t="${tipo}">${av(j.nombre, 26)} ${esc(j.nombre)}</button>`).join('')}</div></div>` : '';
   let body = '';
@@ -1146,7 +1163,7 @@ let fS = {p:'', q:''};
 const pctAsis = j => { const rs = reunionesOrd().filter(r => !j.alta || r.fecha >= j.alta); return rs.length ? Math.round(rs.filter(r => (r.presentes || []).includes(j.id)).length / rs.length * 100) : null; };
 const ultVisita = j => vals(D.visitas).filter(v => v.jovenId === j.id && v.estado === 'Hecho').sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
 VIEWS.simpatizantes = V => {
-  const all = J().filter(j => !j.bautizado), act = all.filter(j => j.estado !== 'Inactivo'), hace30 = iso(new Date(Date.now() - 30 * 864e5));
+  const all = J().filter(esSimp), act = all.filter(j => j.estado !== 'Inactivo'), hace30 = iso(new Date(Date.now() - 30 * 864e5));
   const prox = j => visProg().find(v => v.jovenId === j.id);
   const sinV = act.filter(j => { const u = ultVisita(j); return (!u || u.fecha < hace30) && !prox(j); });
   const q = normN(fS.q), l = all.filter(j => (!fS.p || (fS.p === '-' ? !j.pasoS : j.pasoS === fS.p)) && (!q || normN(j.nombre + ' ' + (j.invito || '') + ' ' + (j.tel || '')).includes(q)));
@@ -1241,13 +1258,13 @@ VIEWS.mas = V => {
   ${puedeInstalar() ? `<button class="card instb" id="mIns">${logo('ilogo')}<div style="flex:1;text-align:left"><b>Instalar la app</b><div class="small mute">Tenla en tu pantalla de inicio</div></div>${ic('download')}</button>` : ''}
   ${g('Cronogramas', [
     ['ordenes', 'clip', 'Órdenes de culto', po ? `Próximo: ${po.titulo} · ${fCorta(po.fecha)}${faltanRoles(po).length ? ' · faltan ' + faltanRoles(po).length : ''}` : 'Quién dirige, himno, especial, predica…'],
-    ['aseo', 'broom', 'Cronograma de aseo', pa ? `Próximo: ${fCorta(pa.fecha)} · ${(pa.personas || []).map(jn).join(', ')}` : 'Encargados del aseo en cada fecha'],
+    ['aseo', 'broom', 'Cronograma de aseo', pa ? `Próximo: ${fCorta(pa.fecha)} · ${aseoNom(pa).join(', ')}` : 'Encargados del aseo en cada fecha'],
     ['visitas', 'door', 'Cronograma de visitas', `${visProg().length} programadas`],
     ['agenda', 'cal', 'Programación anual', 'Eventos y actividades del año'],
     ['semana', 'star', 'Semana juvenil', (() => { const sm = semActual(); return sm ? `«${sm.lema}» · ${sm.lunes ? 'semana del ' + fCorta(sm.lunes) : 'fecha por definir'}` : 'Lema general y cultos de la semana'; })()]])}
   ${g('Personas', [
-    ['jovenes', 'users', 'Jóvenes', `${J().filter(j => j.bautizado).length} bautizados · importar o exportar la lista`],
-    ['simpatizantes', 'heart', 'Simpatizantes', `${J().filter(j => !j.bautizado && j.estado !== 'Inactivo').length} activos · seguimiento hasta el bautismo`],
+    ['jovenes', 'users', 'Jóvenes', `${J().length} registrados · importar o exportar la lista`],
+    ['simpatizantes', 'heart', 'Simpatizantes', `${J().filter(j => esSimp(j) && j.estado !== 'Inactivo').length} activos · seguimiento hasta el bautismo`],
     ['cumples', 'cake', 'Cumpleaños', `${cumples(0, 30).length} en los próximos 30 días`],
     ['servicio', 'chart', 'Registro de servicio', 'Quién ha servido y en qué']])}
   ${g('Directiva', [

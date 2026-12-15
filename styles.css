@@ -229,3 +229,5 @@ h2.sec{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--
 .list .item>.ic{color:var(--pri2)}
 .com{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:6px;font-size:14px}
 @media (hover:hover){.item:hover,.tile:hover{background:var(--bg)}.tile:hover{border-color:var(--pri2)}}
+/* v27: 7 módulos en el menú inferior */
+@media (max-width:959px){nav.bot a{font-size:10px;letter-spacing:-.01em;min-width:0;padding:4px 1px}nav.bot a span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
