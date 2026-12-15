@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 29;
+const APPV = 30;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -943,7 +943,7 @@ VIEWS.evento = (V, id) => {
   ${e.desc ? `<h2>Apuntes</h2><div class="card" style="white-space:pre-wrap">${esc(e.desc)}</div>` : ''}
   <div class="row" style="margin-top:12px"><button class="pri" id="ed">Editar</button><button id="sh">${ic('share')} Compartir</button>${vigente(e) ? `<button id="rec">${ic('bell')} Recordar al grupo</button><button id="cal1">${ic('cal')} Al calendario</button>` : ''}<button id="dup">Duplicar</button>${e.fecha <= hoy() ? `<button id="asi">${ic('check')} Tomar asistencia</button>` : ''}</div>`;
   $('#ed').onclick = () => editEvento(id);
-  $('#sh').onclick = () => compartir('Actividad', `*${D.cfg.grupo}*\n` + evTexto(e) + (e.desc ? '\n\n' + e.desc : ''));
+  $('#sh').onclick = () => esOrden(e) ? compartirOrden(id) : compartir('Actividad', `*${D.cfg.grupo}*\n` + evTexto(e) + (e.desc ? '\n\n' + e.desc : ''));
   const rc = $('#rec'); if(rc) rc.onclick = () => compartir('Recordatorio', recTexto(e));
   const c1 = $('#cal1'); if(c1) c1.onclick = () => alCalendario([{id, ...e}], 'evento-' + (e.titulo || 'ministerio').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').slice(0, 30) + '.ics');
   $('#dup').onclick = () => { const k = uid(); D.eventos[k] = JSON.parse(JSON.stringify({...e, fecha:hoy()})); save(); go('evento/' + k); setTimeout(() => editEvento(k), 50); };
@@ -980,6 +980,43 @@ const ordCard = e => { const fr = faltanRoles(e);
   <div class="ocr">${ordRoles(e).map((r, i) => { const n = rolNames(e.roles?.[r]); return `<div><span>${i + 1}. ${esc(r)}</span><b class="${n ? '' : 'vac'}">${esc(n || 'Por asignar')}</b></div>`; }).join('')}</div>
   <div class="ocf"><button class="sm pri" data-oe="${e.id}">${fr.length ? 'Llenar' : 'Editar'}</button><button class="sm" data-os="${e.id}">${ic('wa')} Compartir</button><a class="btn sm" href="#evento/${e.id}">Ver detalle</a></div></div>`; };
 let verOrdPas = false;
+function ordenImagen(e){ // imagen 1080×1350 para WhatsApp (grupo o estado)
+  const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const F = (w, z) => `${w} ${z}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#2e1065'); g.addColorStop(.55, '#5b21b6'); g.addColorStop(1, '#a21caf'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(255,255,255,.07)'; x.beginPath(); x.arc(W - 80, 120, 260, 0, 7); x.fill(); x.beginPath(); x.arc(60, H - 60, 200, 0, 7); x.fill();
+  const fit = (t, w, z, peso) => { let s = z; x.font = F(peso, s); while(x.measureText(t).width > w && s > 22){ s -= 2; x.font = F(peso, s); } return s; };
+  x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.8)'; fit(D.cfg.grupo + (D.cfg.iglesia ? ' · ' + D.cfg.iglesia : ''), W - 140, 34, 600); x.fillText(D.cfg.grupo + (D.cfg.iglesia ? ' · ' + D.cfg.iglesia : ''), W / 2, 110);
+  x.fillStyle = '#fde68a'; x.font = F(800, 40); x.fillText('ORDEN DE CULTO', W / 2, 180);
+  x.fillStyle = '#fff'; fit(e.titulo, W - 120, 68, 800); x.fillText(e.titulo, W / 2, 265);
+  const fe = fFecha(e.fecha); x.font = F(500, 38); x.fillStyle = 'rgba(255,255,255,.9)'; x.fillText(fe[0].toUpperCase() + fe.slice(1) + (e.hora ? ' · ' + fHora(e.hora) : '') + (e.lugar ? ' · ' + e.lugar : ''), W / 2, 325);
+  const rs = ordRoles(e), top = 390, bot = H - 190, rh = Math.min(120, (bot - top) / Math.max(rs.length, 1));
+  x.fillStyle = 'rgba(255,255,255,.96)'; const R = 36; x.beginPath(); x.roundRect ? x.roundRect(60, top, W - 120, rh * rs.length + 30, R) : x.rect(60, top, W - 120, rh * rs.length + 30); x.fill();
+  rs.forEach((r, i) => { const y = top + 15 + rh * i + rh / 2, n = rolNames(e.roles?.[r]) || 'Por asignar';
+    if(i) { x.fillStyle = '#ede9fe'; x.fillRect(100, top + 15 + rh * i, W - 200, 2); }
+    x.textAlign = 'left'; x.fillStyle = '#7c3aed'; x.font = F(800, 30); x.fillText(String(i + 1), 105, y + 11);
+    x.fillStyle = '#6b6880'; x.font = F(600, 32); x.fillText(r, 160, y + 11);
+    x.textAlign = 'right'; x.fillStyle = rolNames(e.roles?.[r]) ? '#1e1b2e' : '#b45309'; fit(n, W - 560, 38, 700); x.fillText(n, W - 105, y + 13); });
+  x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.85)'; x.font = F(500, 30); x.fillText('Si no puedes cumplir tu parte, avisa con tiempo a la directiva.', W / 2, H - 95); x.fillStyle = '#fde68a'; x.font = F(700, 32); x.fillText('¡Dios les bendiga!', W / 2, H - 50);
+  return new Promise(r => c.toBlob(r, 'image/png'));
+}
+function compartirOrden(id){
+  const e = {id, ...D.eventos[id]}, txt = ordenTexto(e), nom = 'orden-de-culto-' + e.fecha + '.png';
+  sheet(`<h2>Compartir orden de culto</h2><p class="small mute" style="margin-top:0">${esc(e.titulo)} · ${fFecha(e.fecha)}${faltanRoles(e).length ? ` · <b style="color:var(--warn)">faltan ${faltanRoles(e).length} por asignar</b>` : ''}</p>
+  <div class="list"><button class="item" data-o="img">${ic('star')}<div class="tx"><b>Como imagen</b><span>Lista para el grupo de WhatsApp o tu estado</span></div></button>
+  <a class="item" data-o="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}" style="text-decoration:none">${ic('wa')}<div class="tx"><b>Texto por WhatsApp</b><span>El orden escrito, listo para enviar</span></div></a>
+  <button class="item" data-o="cp">${ic('list')}<div class="tx"><b>Copiar el texto</b><span>Para pegarlo donde quieras</span></div></button>
+  <button class="item" data-o="pr">${ic('print')}<div class="tx"><b>Imprimir o guardar PDF</b><span>Para el púlpito o la cartelera</span></div></button></div>
+  <div id="oprev"></div><div class="row end"><button data-x>Cerrar</button></div>`, el => {
+    $('[data-x]', el).onclick = closeSheet;
+    $('[data-o=cp]', el).onclick = async () => { try{ await navigator.clipboard.writeText(txt); toast('Texto copiado'); }catch(_){ compartir('Orden de culto', txt); } };
+    $('[data-o=pr]', el).onclick = () => { closeSheet(); imprimirTabla(`Orden de culto — ${e.titulo}`, ['#', 'Parte', 'Encargado'], ordRoles(e).map((r, i) => [String(i + 1), r, rolNames(e.roles?.[r]) || ''])); };
+    $('[data-o=img]', el).onclick = async () => { const b = await ordenImagen(e); if(!b){ toast('No se pudo crear la imagen'); return; }
+      const f = new File([b], nom, {type:'image/png'});
+      if(navigator.canShare && navigator.canShare({files:[f]})){ try{ await navigator.share({files:[f], title:'Orden de culto'}); return; }catch(err){ if(err.name === 'AbortError') return; } }
+      const u = URL.createObjectURL(b); $('#oprev', el).innerHTML = `<p class="small mute">Mantén presionada la imagen para guardarla o compartirla.</p><img src="${u}" alt="Orden de culto" style="width:100%;border-radius:14px;margin-bottom:10px"><a class="btn pri" download="${nom}" href="${u}">${ic('download')} Descargar imagen</a>`; };
+  });
+}
 VIEWS.ordenes = V => {
   const all = vals(D.eventos).filter(esOrden).sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
   const fut = all.filter(e => e.fecha >= hoy()), pas = all.filter(e => e.fecha < hoy()).reverse(), inc = fut.filter(e => faltanRoles(e).length);
@@ -992,7 +1029,7 @@ VIEWS.ordenes = V => {
   ;
   fab(() => editOrden()); $('#no').onclick = () => editOrden(); const n2 = $('#no2'); if(n2) n2.onclick = () => editOrden();
   $$('[data-oe]', V).forEach(b => b.onclick = () => editOrden(b.dataset.oe));
-  $$('[data-os]', V).forEach(b => b.onclick = () => compartir('Orden de culto', ordenTexto({id:b.dataset.os, ...D.eventos[b.dataset.os]})));
+  $$('[data-os]', V).forEach(b => b.onclick = () => compartirOrden(b.dataset.os));
   bindHist(V, hO, () => VIEWS.ordenes(V));
   const ph = $('#prh'); if(ph) ph.onclick = () => { const {l} = histFiltro(pas, hO, e => e.titulo + ' ' + rolNames(Object.values(e.roles || {}).flat())); imprimirTabla('Historial de órdenes de culto ' + hO.y, ['Fecha', 'Culto', ...D.cfg.roles], l.slice().reverse().map(e => [fCorta(e.fecha), e.titulo, ...D.cfg.roles.map(r => rolNames(e.roles?.[r]) || '')])); };
   const sh = $('#sho'); if(sh) sh.onclick = () => compartir('Órdenes de culto', `*${D.cfg.grupo}*${D.cfg.iglesia ? ' — ' + D.cfg.iglesia : ''}\n📋 *ÓRDENES DE CULTO*\n\n` + fut.slice(0, 8).map(ordenBloque).join('\n\n') + '\n\nSi no puedes cumplir tu parte, avisa con tiempo a la directiva. ¡Dios les bendiga! 🙏');
