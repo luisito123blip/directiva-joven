@@ -23,7 +23,7 @@ dispositivo (clave `dj.datos`; movimientos en `D.caja` con `fondo` general|misio
 - Pruebas: `python3 -m http.server` + Playwright; botón «Probar con datos de ejemplo» en Inicio.
 
 ## Sincronización entre celulares (Firebase)
-- `FB_CONFIG` en app.js: configuración web del proyecto de Firebase del dueño (Authentication con correo/contraseña + Firestore). Reglas en `firestore.rules`.
+- `FB_CONFIG` en app.js: proyecto de Firebase `directiva-joven-1667` (v23; Authentication con correo/contraseña + Firestore en southamerica-east1, dominio autorizado luisito123blip.github.io). Reglas en `firestore.rules`.
 - Cada grupo = cuenta `código@directiva-joven.app` con contraseña compartida; datos en `grupos/{código}/d/{colección~id}` (un documento por registro, gana el último cambio).
 - `fb.js` es el SDK de Firebase empaquetado con esbuild (firebase/app, auth, firestore).
 - Pruebas con emuladores: `firebase emulators:exec --project demo-dj --only auth,firestore` y `localStorage.dj.emu = '1'` en el navegador.
