@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 24;
+const APPV = 25;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -480,13 +480,14 @@ function importarJovenes(){
   sheet(`<h2>Importar jóvenes</h2>
   <p class="small" style="margin-top:0">Copia la lista desde <b>Excel, Word, un PDF o WhatsApp</b> y pégala aquí: un joven por renglón, con su nombre y, si los tienes, el celular, la fecha de nacimiento y el estado, en cualquier orden. Si la primera fila tiene títulos (Nombre, Teléfono, Fecha de nacimiento…), se usan para reconocer cada columna.</p>
   <textarea id="imt" rows="8" placeholder="Juan Pérez    300 123 4567    12/03/2006&#10;María López, 3001234567, 5 de agosto de 2004, Activa&#10;Pedro Gómez - 15/09/2007 - nuevo"></textarea>
-  <div class="row" style="margin:10px 0"><label class="btn sm">${ic('upload')} Subir archivo (PDF, CSV o TXT)<input type="file" id="imf" accept=".pdf,application/pdf,.csv,.txt,.tsv,text/csv,text/plain,text/comma-separated-values,text/tab-separated-values,application/vnd.ms-excel" hidden></label><label class="small mute" style="display:flex;align-items:center;gap:6px">Estado si no dice: <select id="ime" style="width:auto;min-height:36px;padding:4px 8px">${EST.map(e => `<option ${e === 'Activo' ? 'selected' : ''}>${e}</option>`).join('')}</select></label></div>
+  <div class="row" style="margin:10px 0"><label class="btn sm">${ic('upload')} Subir archivo (PDF, CSV o TXT)<input type="file" id="imf" hidden></label><label class="small mute" style="display:flex;align-items:center;gap:6px">Estado si no dice: <select id="ime" style="width:auto;min-height:36px;padding:4px 8px">${EST.map(e => `<option ${e === 'Activo' ? 'selected' : ''}>${e}</option>`).join('')}</select></label></div>
   <p class="small mute">Puedes subir el PDF de la lista directamente (revisa el resultado antes de importar). ¿Tienes un Excel? Guárdalo como «CSV» o copia las celdas y pégalas arriba. Las fechas se leen como día/mes/año.</p>
   <div id="imp"></div>
   <div class="row end" style="margin-top:6px"><button data-x>Cancelar</button><button class="pri" id="imr">Revisar</button></div>`, el => {
     $('[data-x]', el).onclick = closeSheet;
     $('#imf', el).onchange = async e => { const f = e.target.files[0]; if(!f) return; e.target.value = '';
-      if(/\.xlsx?$/i.test(f.name)){ $('#imp', el).innerHTML = '<p style="color:var(--bad)">Ese es un archivo de Excel. Guárdalo como «CSV» o como PDF, o copia las celdas y pégalas arriba.</p>'; return; }
+      if(/^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name)){ $('#imp', el).innerHTML = '<p style="color:var(--bad)">Eso es una foto. Sube el PDF, un CSV o un TXT con la lista, o copia el texto y pégalo arriba.</p>'; return; }
+      if(/\.(xlsx?|ods)$/i.test(f.name) || /spreadsheet|ms-excel/.test(f.type) && !/\.csv$/i.test(f.name)){ $('#imp', el).innerHTML = '<p style="color:var(--bad)">Ese es un archivo de Excel. Guárdalo como «CSV» o como PDF, o copia las celdas y pégalas arriba.</p>'; return; }
       if(/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)){
         $('#imp', el).innerHTML = '<p class="small mute">Leyendo el PDF…</p>';
         try{ const t = await textoPDF(f);
