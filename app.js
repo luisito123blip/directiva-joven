@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 22;
+const APPV = 23;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1493,7 +1493,7 @@ function demo(){
 /* ---------- Sincronización entre celulares (Firebase) ----------
    Cada grupo es una cuenta (código@directiva-joven.app) con contraseña compartida por la directiva.
    Datos en grupos/{código}/d/{clave}: un documento por registro. Gana el último cambio. */
-const FB_CONFIG = null; // ← pegar aquí la configuración web del proyecto de Firebase
+const FB_CONFIG = {apiKey:'AIzaSyAucjHv-RrruCv4BvCUPvW_gfkdqalh0_A', authDomain:'directiva-joven-1667.firebaseapp.com', projectId:'directiva-joven-1667', storageBucket:'directiva-joven-1667.firebasestorage.app', messagingSenderId:'3511411168', appId:'1:3511411168:web:d102668bafc843787d4b85'};
 const EMU = LS.get('dj.emu') === '1';
 const FBC = EMU ? {apiKey:'demo-key', authDomain:'localhost', projectId:'demo-dj', appId:'demo'} : FB_CONFIG;
 const DOMINIO = '@directiva-joven.app';
