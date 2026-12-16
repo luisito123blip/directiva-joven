@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 30;
+const APPV = 31;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -190,6 +190,14 @@ function entrada(){
     if(!n){ f.n.focus(); f.n.classList.add('err'); toast('Escribe tu nombre para ingresar'); return; }
     LS.set('dj.yo', n); pasoCargo(el, n);
   };
+}
+function versoInicio(){ // versículo al abrir la app (toque o 4,5 s para seguir)
+  if($('#verso')) return;
+  const el = document.createElement('div'); el.id = 'verso'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Versículo');
+  el.innerHTML = `<div class="vbox">${logo('glogo')}<blockquote>«Completad mi gozo, sintiendo lo mismo, teniendo el mismo amor, unánimes, sintiendo una misma cosa.»<cite>Filipenses 2:2</cite></blockquote><p class="vtoca">Toca para continuar</p></div>`;
+  document.body.appendChild(el);
+  let t; const fin = () => { clearTimeout(t); if(el.classList.contains('out')) return; el.classList.add('out'); setTimeout(() => el.remove(), 400); };
+  el.onclick = fin; t = setTimeout(fin, 4500);
 }
 function cambiarNombre(){
   const cs = [...new Set([...(D.cfg.cargos || []), ...OTROS_CARGOS, miCargo()])].filter(Boolean);
@@ -2016,5 +2024,6 @@ window.go = go; window.editJoven = editJoven;
 LOGSNAP = mapaLog();
 render();
 entrada();
+versoInicio();
 iniciarSync();
 if(!ART && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -253,3 +253,10 @@ a.card.onl{display:flex;text-decoration:none;color:inherit}a.card.onl b .ic{widt
 .chf button{width:44px;height:44px;border-radius:50%;padding:0;justify-content:center;flex:none}
 .msg.mio.sel .mdel{display:inline-flex}
 @media (max-width:959px){.chat{height:calc(100dvh - 400px)}}
+#verso{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:28px;background:radial-gradient(120% 80% at 50% 0%,#7e22ce 0%,#4c1d95 55%,#2e1065 100%);color:#fff;animation:gin .45s ease both;cursor:pointer}
+#verso.out{animation:gout .4s ease both;pointer-events:none}
+.vbox{max-width:420px;text-align:center}
+.vbox .glogo{width:88px;height:88px;border-radius:22px;box-shadow:0 16px 40px rgba(0,0,0,.35),0 0 0 2px rgba(255,255,255,.18);animation:gpop .6s .1s cubic-bezier(.2,1.4,.4,1) both}
+.vbox blockquote{margin:26px 0 0;font-size:22px;line-height:1.45;font-style:italic;color:#fff;font-family:Georgia,'Times New Roman',serif}
+.vbox cite{display:block;margin-top:14px;font-style:normal;font-family:inherit;font-weight:700;font-size:16px;color:#fde68a;letter-spacing:.02em}
+.vtoca{margin-top:30px;font-size:12.5px;color:rgba(255,255,255,.6)}
