@@ -1,7 +1,7 @@
 /* Administración juvenil — app para el ministerio de jóvenes de una iglesia.
    Todo se guarda en este dispositivo (localStorage). Respaldo en archivo desde Ajustes. */
 'use strict';
-const APPV = 32;
+const APPV = 33;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -157,7 +157,7 @@ const hace = t => { const s = (Date.now() - Date.parse(t)) / 1000; if(s < 60) re
 const cambioItem = e => `<div class="item cmb">${ic((COLN[e.col] || [, , 'list'])[2])}<div class="tx"><b>${esc(frase(e))}</b><span>${e.dev === DEV ? 'Tú · ' : ''}${hace(e.t)}</span></div></div>`;
 
 /* Logo, entrada con el nombre e instalación */
-const LOGO_SVG = "<svg class=\"§c\" aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><defs><linearGradient id=\"§g\" gradientUnits=\"userSpaceOnUse\" x1=\"70\" y1=\"470\" x2=\"440\" y2=\"50\"><stop offset=\"0\" stop-color=\"#ff3d1f\"/><stop offset=\".55\" stop-color=\"#ff7a26\"/><stop offset=\"1\" stop-color=\"#ffb92e\"/></linearGradient></defs><rect width=\"512\" height=\"512\" rx=\"112\" fill=\"#fff\"/><g transform=\"translate(41.0 45.2) scale(0.84)\"><g fill=\"none\" stroke=\"url(#§g)\" stroke-width=\"14\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M244.2 53.9 L246.4 40.9 L265.6 40.9 L267.8 53.9 L273.2 56.1 L283.9 48.5 L297.5 62.1 L289.9 72.8 L292.1 78.2 L305.1 80.4 L305.1 99.6 L292.1 101.8 L289.9 107.2 L297.5 117.9 L283.9 131.5 L273.2 123.9 L267.8 126.1 L265.6 139.1 L246.4 139.1 L244.2 126.1 L238.8 123.9 L228.1 131.5 L214.5 117.9 L222.1 107.2 L219.9 101.8 L206.9 99.6 L206.9 80.4 L219.9 78.2 L222.1 72.8 L214.5 62.1 L228.1 48.5 L238.8 56.1Z\"/><circle cx=\"256\" cy=\"90\" r=\"16\"/><circle cx=\"178\" cy=\"160\" r=\"30\"/><path d=\"M114 262 A64 64 0 0 1 242 262Z\"/><circle cx=\"334\" cy=\"160\" r=\"30\"/><path d=\"M270 262 A64 64 0 0 1 398 262Z\"/><path d=\"M194 334 A62 62 0 0 1 318 334Z\" fill=\"#fff\"/><circle cx=\"256\" cy=\"232\" r=\"32\" fill=\"#fff\"/><path d=\"M100 412 L52 352 Q40 338 40 318 L40 214 Q40 186 68 186 Q96 186 96 214 L96 296 L110 286 Q128 276 146 292 L214 360 Q226 374 226 392 L226 412\" fill=\"#fff\"/><path d=\"M96 296 L96 312 Q96 326 108 338 L132 362\"/><rect x=\"92\" y=\"412\" width=\"140\" height=\"44\" rx=\"6\" fill=\"#fff\"/><path d=\"M412 412 L460 352 Q472 338 472 318 L472 214 Q472 186 444 186 Q416 186 416 214 L416 296 L402 286 Q384 276 366 292 L298 360 Q286 374 286 392 L286 412\" fill=\"#fff\"/><path d=\"M416 296 L416 312 Q416 326 404 338 L380 362\"/><rect x=\"280\" y=\"412\" width=\"140\" height=\"44\" rx=\"6\" fill=\"#fff\"/></g></g></svg>";
+const LOGO_SVG = "<svg class=\"§c\" aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><defs><linearGradient id=\"§g\" gradientUnits=\"userSpaceOnUse\" x1=\"70\" y1=\"470\" x2=\"440\" y2=\"50\"><stop offset=\"0\" stop-color=\"#e8380d\"/><stop offset=\".55\" stop-color=\"#f26a0f\"/><stop offset=\"1\" stop-color=\"#ff9a00\"/></linearGradient></defs><rect width=\"512\" height=\"512\" rx=\"112\" fill=\"#8fd8fb\"/><g transform=\"translate(41.0 45.2) scale(0.84)\"><g fill=\"none\" stroke=\"url(#§g)\" stroke-width=\"14\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M244.2 53.9 L246.4 40.9 L265.6 40.9 L267.8 53.9 L273.2 56.1 L283.9 48.5 L297.5 62.1 L289.9 72.8 L292.1 78.2 L305.1 80.4 L305.1 99.6 L292.1 101.8 L289.9 107.2 L297.5 117.9 L283.9 131.5 L273.2 123.9 L267.8 126.1 L265.6 139.1 L246.4 139.1 L244.2 126.1 L238.8 123.9 L228.1 131.5 L214.5 117.9 L222.1 107.2 L219.9 101.8 L206.9 99.6 L206.9 80.4 L219.9 78.2 L222.1 72.8 L214.5 62.1 L228.1 48.5 L238.8 56.1Z\"/><circle cx=\"256\" cy=\"90\" r=\"16\"/><circle cx=\"178\" cy=\"160\" r=\"30\"/><path d=\"M114 262 A64 64 0 0 1 242 262Z\"/><circle cx=\"334\" cy=\"160\" r=\"30\"/><path d=\"M270 262 A64 64 0 0 1 398 262Z\"/><path d=\"M194 334 A62 62 0 0 1 318 334Z\" fill=\"#8fd8fb\"/><circle cx=\"256\" cy=\"232\" r=\"32\" fill=\"#8fd8fb\"/><path d=\"M100 412 L52 352 Q40 338 40 318 L40 214 Q40 186 68 186 Q96 186 96 214 L96 296 L110 286 Q128 276 146 292 L214 360 Q226 374 226 392 L226 412\" fill=\"#8fd8fb\"/><path d=\"M96 296 L96 312 Q96 326 108 338 L132 362\"/><rect x=\"92\" y=\"412\" width=\"140\" height=\"44\" rx=\"6\" fill=\"#8fd8fb\"/><path d=\"M412 412 L460 352 Q472 338 472 318 L472 214 Q472 186 444 186 Q416 186 416 214 L416 296 L402 286 Q384 276 366 292 L298 360 Q286 374 286 392 L286 412\" fill=\"#8fd8fb\"/><path d=\"M416 296 L416 312 Q416 326 404 338 L380 362\"/><rect x=\"280\" y=\"412\" width=\"140\" height=\"44\" rx=\"6\" fill=\"#8fd8fb\"/></g></g></svg>";
 let nLogo = 0;
 const logo = (c = '') => { const p = 'lg' + (++nLogo); return LOGO_SVG.replace(/§c/, c).replace(/§/g, p); };
 const nomP = t => String(t || '').trim().replace(/\s+/g, ' ').split(' ').map(w => w ? w[0].toLocaleUpperCase('es') + w.slice(1) : w).join(' ');
@@ -593,7 +593,7 @@ function exportarJovenes(){
 function imprimirTabla(t, head, rows){
   if(ART){ compartir(t, `*${t}*\n\n` + rows.map(r => r.slice(1).filter(x => x !== '').join(' · ')).join('\n')); return; }
   const w = window.open('', '_blank'); if(!w){ toast('Permite las ventanas emergentes para imprimir'); return; }
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(t)}</title><style>body{font:13px/1.4 system-ui;margin:28px}h1{font-size:20px;margin:0 0 4px}p{color:#666;margin:0 0 14px}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#f3f0ff}tr:nth-child(even) td{background:#fafafa}</style><h1>${esc(t)}</h1><p>${esc(D.cfg.iglesia || '')} · ${fFecha(hoy())} ${new Date().getFullYear()} · ${rows.length} registros</p><table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table><script>onload=()=>print()<\/script>`);
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(t)}</title><style>body{font:13px/1.4 system-ui;margin:28px}h1{font-size:20px;margin:0 0 4px}p{color:#666;margin:0 0 14px}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left}th{background:#e0f2fe}tr:nth-child(even) td{background:#fafafa}</style><h1>${esc(t)}</h1><p>${esc(D.cfg.iglesia || '')} · ${fFecha(hoy())} ${new Date().getFullYear()} · ${rows.length} registros</p><table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table><script>onload=()=>print()<\/script>`);
   w.document.close();
 }
 
@@ -991,7 +991,7 @@ let verOrdPas = false;
 function ordenImagen(e){ // imagen 1080×1350 para WhatsApp (grupo o estado)
   const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const F = (w, z) => `${w} ${z}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
-  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#2e1065'); g.addColorStop(.55, '#5b21b6'); g.addColorStop(1, '#a21caf'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0c4a6e'); g.addColorStop(.55, '#0369a1'); g.addColorStop(1, '#0ea5e9'); x.fillStyle = g; x.fillRect(0, 0, W, H);
   x.fillStyle = 'rgba(255,255,255,.07)'; x.beginPath(); x.arc(W - 80, 120, 260, 0, 7); x.fill(); x.beginPath(); x.arc(60, H - 60, 200, 0, 7); x.fill();
   const fit = (t, w, z, peso) => { let s = z; x.font = F(peso, s); while(x.measureText(t).width > w && s > 22){ s -= 2; x.font = F(peso, s); } return s; };
   x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.8)'; fit(D.cfg.grupo + (D.cfg.iglesia ? ' · ' + D.cfg.iglesia : ''), W - 140, 34, 600); x.fillText(D.cfg.grupo + (D.cfg.iglesia ? ' · ' + D.cfg.iglesia : ''), W / 2, 110);
@@ -1001,10 +1001,10 @@ function ordenImagen(e){ // imagen 1080×1350 para WhatsApp (grupo o estado)
   const rs = ordRoles(e), top = 390, bot = H - 190, rh = Math.min(120, (bot - top) / Math.max(rs.length, 1));
   x.fillStyle = 'rgba(255,255,255,.96)'; const R = 36; x.beginPath(); x.roundRect ? x.roundRect(60, top, W - 120, rh * rs.length + 30, R) : x.rect(60, top, W - 120, rh * rs.length + 30); x.fill();
   rs.forEach((r, i) => { const y = top + 15 + rh * i + rh / 2, n = rolNames(e.roles?.[r]) || 'Por asignar';
-    if(i) { x.fillStyle = '#ede9fe'; x.fillRect(100, top + 15 + rh * i, W - 200, 2); }
-    x.textAlign = 'left'; x.fillStyle = '#7c3aed'; x.font = F(800, 30); x.fillText(String(i + 1), 105, y + 11);
-    x.fillStyle = '#6b6880'; x.font = F(600, 32); x.fillText(r, 160, y + 11);
-    x.textAlign = 'right'; x.fillStyle = rolNames(e.roles?.[r]) ? '#1e1b2e' : '#b45309'; fit(n, W - 560, 38, 700); x.fillText(n, W - 105, y + 13); });
+    if(i) { x.fillStyle = '#e0f2fe'; x.fillRect(100, top + 15 + rh * i, W - 200, 2); }
+    x.textAlign = 'left'; x.fillStyle = '#0284c7'; x.font = F(800, 30); x.fillText(String(i + 1), 105, y + 11);
+    x.fillStyle = '#5d7183'; x.font = F(600, 32); x.fillText(r, 160, y + 11);
+    x.textAlign = 'right'; x.fillStyle = rolNames(e.roles?.[r]) ? '#0f2232' : '#b45309'; fit(n, W - 560, 38, 700); x.fillText(n, W - 105, y + 13); });
   x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.85)'; x.font = F(500, 30); x.fillText('Si no puedes cumplir tu parte, avisa con tiempo a la directiva.', W / 2, H - 95); x.fillStyle = '#fde68a'; x.font = F(700, 32); x.fillText('¡Dios les bendiga!', W / 2, H - 50);
   return new Promise(r => c.toBlob(r, 'image/png'));
 }
@@ -1094,7 +1094,7 @@ VIEWS.semana = (V, sid) => {
   const id = sm.id, ds = ordDias(sm.dias), otras = semanasOrd().filter(x => x.id !== id);
   const fin = sm.lunes ? fechaDia(sm, ds[ds.length - 1]) : '', ini = sm.lunes ? fechaDia(sm, ds[0]) : '';
   V.innerHTML = `<button class="sm" onclick="go('agenda')">${ic('back')} Programación</button>
-  <div class="card" style="margin-top:12px;background:linear-gradient(135deg,#6d28d9,#a21caf);color:#fff;border:0">
+  <div class="card" style="margin-top:12px;background:linear-gradient(135deg,#0284c7,#0ea5e9);color:#fff;border:0">
     <span class="small" style="opacity:.85;letter-spacing:.08em">SEMANA JUVENIL ${sm.anio}</span>
     <h1 style="margin:6px 0;color:#fff">«${esc(sm.lema)}»</h1>${sm.cita ? `<div style="opacity:.9">${esc(sm.cita)}</div>` : ''}
     <div style="margin-top:12px;padding:10px 12px;background:rgba(255,255,255,.15);border-radius:12px">📅 ${sm.lunes ? `Del ${DIA[pd(ini).getDay()]} ${fCorta(ini)} al ${DIA[pd(fin).getDay()]} ${fCorta(fin)} ${pd(fin).getFullYear()}` : '<b>Fecha por definir</b>'}</div></div>
@@ -1608,7 +1608,7 @@ VIEWS.misiones = V => {
   const recientes = [...ms].sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 15);
   V.innerHTML = `<button class="sm" onclick="go('mas')">${ic('back')} Más</button>
   <h1 style="margin-top:12px">Ofrendas misioneras</h1>
-  <div class="card" style="background:linear-gradient(135deg,#0e7490,#6d28d9);color:#fff;border:0"><span style="opacity:.85">Fondo misionero</span><b style="display:block;font-size:30px">${money(saldo('misiones'))}</b><span class="small" style="opacity:.85">Recogido en ${m.slice(0, 4)}: ${money(anio)} · Enviado: ${money(env)}</span></div>
+  <div class="card" style="background:linear-gradient(135deg,#0e7490,#0284c7);color:#fff;border:0"><span style="opacity:.85">Fondo misionero</span><b style="display:block;font-size:30px">${money(saldo('misiones'))}</b><span class="small" style="opacity:.85">Recogido en ${m.slice(0, 4)}: ${money(anio)} · Enviado: ${money(env)}</span></div>
   ${meta ? `<div class="card"><div class="row" style="justify-content:space-between"><b>Meta de ${MES[+m.slice(5) - 1]}</b><span>${money(mesIn)} de ${money(meta)}</span></div><div class="bar" style="margin-top:8px;height:12px"><i style="width:${Math.min(100, mesIn / meta * 100)}%;background:var(--ok)"></i></div>${metaA ? `<div class="row" style="justify-content:space-between;margin-top:12px"><b>Meta del año</b><span>${money(anio)} de ${money(metaA)}</span></div><div class="bar" style="margin-top:8px;height:12px"><i style="width:${Math.min(100, anio / metaA * 100)}%"></i></div>` : ''}</div>` : ''}
   <div class="row" style="margin-bottom:12px"><button class="pri" id="ap">${ic('plus')} Registrar ofrenda</button><button id="en">Envío a misiones</button><button id="mt">Metas y promesas</button><button id="rp">${ic('share')} Reporte</button></div>
   ${pj.length ? `<h2>Promesas de fe de ${MES[+m.slice(5) - 1]}</h2><div class="list">${pj.map(j => { const d = dio(j.id), p = +prom[j.id]; return `<div class="item" data-ap="${j.id}">${av(j.nombre)}<div class="tx"><b>${esc(j.nombre)}</b><span>Promesa ${money(p)} · ha dado ${money(d)}</span><div class="bar" style="margin-top:4px"><i style="width:${Math.min(100, d / p * 100)}%;background:${d >= p ? 'var(--ok)' : 'var(--pri2)'}"></i></div></div>${d >= p ? '<span class="pill ok">Cumplida</span>' : '<span class="pill warn">Pendiente</span>'}</div>`; }).join('')}</div>` : ''}
